@@ -138,13 +138,16 @@ class VentaMobileController extends Controller
                 $total   += $subtotal;
             }
 
+            // Cuenta corriente: operación y ventas en 0 hasta que se cobra (igual que la web)
+            $esCtaCte = TipoVenta::esCuentaCorriente($request->tipo_id);
+
             // Create operacion
             $operacion = Operacion::create([
                 'usuario_id'   => $request->user()->id,
                 'tipoVenta_id' => $request->tipo_id,
                 'cliente_id'   => $request->cliente_id,
                 'detalles'     => '-',
-                'venta'        => $total,
+                'venta'        => $esCtaCte ? 0 : $total,
             ]);
 
             // Create ventas & decrement stock
@@ -155,8 +158,8 @@ class VentaMobileController extends Controller
                 Venta::create([
                     'articulo_id' => $item['articulo_id'],
                     'cantidad'    => $item['cantidad'],
-                    'precioI'     => $art->precioI,
-                    'precioF'     => $art->precioF,
+                    'precioI'     => $esCtaCte ? 0 : $art->precioI,
+                    'precioF'     => $esCtaCte ? 0 : $art->precioF,
                     'descuento'   => $desc,
                     'operacion'   => $operacion->id,
                 ]);

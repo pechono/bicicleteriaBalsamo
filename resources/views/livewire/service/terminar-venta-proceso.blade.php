@@ -248,6 +248,7 @@
                     </select>
 
                     <x-input-error for="tipo_id" class="mt-2" />
+                    @include('livewire.venta.partials.pago-dividido')
                 </div>
 
                 {{-- SECCIÓN TOTAL --}}

@@ -9,4 +9,9 @@ class CuentaCorriente extends Model
 {
     use HasFactory;
     protected $guarded=[];
+
+    public function tipoVenta()
+    {
+        return $this->belongsTo(TipoVenta::class, 'tipoVenta_id');
+    }
 }

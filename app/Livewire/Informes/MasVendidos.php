@@ -156,7 +156,10 @@ class MasVendidos extends Component
         // Filtro de tipo de venta
         if ($this->tipoVentaId) {
             $query->join('operacions', 'ventas.operacion', '=', 'operacions.id')
-                  ->where('operacions.tipoVenta_id', $this->tipoVentaId);
+                  ->where(fn ($q) => $q->where('operacions.tipoVenta_id', $this->tipoVentaId)
+                      ->orWhereExists(fn ($p) => $p->from('operacion_pagos')
+                          ->whereColumn('operacion_pagos.operacion_id', 'operacions.id')
+                          ->where('operacion_pagos.tipoVenta_id', $this->tipoVentaId)));
         }
         
         // Ordenar según métrica seleccionada

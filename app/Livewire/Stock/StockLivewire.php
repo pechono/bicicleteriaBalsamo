@@ -156,8 +156,15 @@ class StockLivewire extends Component
         $this->confirmingArticuloDeletion=true;
         $this->idArtM=$id;
     }
+     /** Los botones ya se ocultan con @admin; esto lo exige también en el servidor. */
+     private function soloAdmin(): void
+     {
+         abort_unless(auth()->user()?->isAdmin(), 403);
+     }
+
      public function CambiarStock($id)
      {
+         $this->soloAdmin();
          $this->validate();
          Stock::where('articulo_id',$id)->update([
                 'stock' => $this->stock,
@@ -191,6 +198,7 @@ class StockLivewire extends Component
      }
      public function deleteArticulo()
      {
+         $this->soloAdmin();
         $art=Articulo::find($this->idArtM);
         $art->update([
             'activo'=>0,
@@ -255,6 +263,7 @@ class StockLivewire extends Component
          }
      }
      public function ConfirmarActivar(){
+         $this->soloAdmin();
          $this->validate([
              'precioF'     => 'required|numeric|min:1',
              'stock'       => 'required|numeric|min:0',
@@ -320,6 +329,7 @@ class StockLivewire extends Component
 
      public function guardarSuelto()
      {
+         $this->soloAdmin();
          $this->validate([
              'sUnidades'     => 'required|integer|min:2',
              'sPrecioUnit'   => 'required|numeric|min:1',
@@ -387,6 +397,7 @@ class StockLivewire extends Component
      /** Abre una caja: descuenta 1 caja y suma las unidades por caja al stock del suelto. */
      public function abrirCaja($sueltoArticuloId)
      {
+         $this->soloAdmin();
          $link = Suelto::where('articulo_id', $sueltoArticuloId)->whereNotNull('caja_id')->first();
          if (!$link) {
              $this->dispatch('notify', 'Este suelto no está vinculado a una caja', 'warning');

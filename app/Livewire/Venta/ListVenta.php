@@ -85,7 +85,10 @@ class ListVenta extends Component
             ->get();
 
         // Calcular total general
-        $this->totalGeneral = $operacions->sum('venta');
+        $this->totalGeneral = $operacions->unique('id')->sum('venta'); // una vez por operación, no por artículo
+
+        $medios = Operacion::mediosPago($operacions->pluck('id'));
+        $operacions->each(fn ($op) => $op->setAttribute('medio', $medios[$op->id] ?? $op->tipoVenta));
 
         $aniosUnicos = Operacion::selectRaw('YEAR(created_at) AS anio')
             ->distinct()

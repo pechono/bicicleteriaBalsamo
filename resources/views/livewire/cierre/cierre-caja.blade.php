@@ -23,7 +23,7 @@
             
              <div class="bg-white p-4 rounded-lg shadow-lg w-full border mt-5">
                 <div class="mt-4 text-2xl flex justify-between shadow-inner">
-                    <div>Tranferencia</div>
+                    <div>Transferencia</div>
                 </div>
                 <div class="mt-10 text-xl flex justify-between">
                     <p>Total: ${{ $this->tranferencia}}</p>
@@ -67,14 +67,14 @@
         <div class="flex-1 bg-white p-4 rounded-lg border ml-2 ">
             <div class="bg-white p-4 rounded-lg shadow-lg w-full border">
                 <div class="mt-4 text-2xl flex justify-between shadow-inner">
-                    <div>Opeeraciones realizadad</div>
+                    <div>Operaciones realizadas</div>
                 </div>
                 <div class="mt-10 text-xl flex justify-between">
                     <table class="table-auto w-full">
-                             @foreach ($ventasPorTipo as $item)
+                             @foreach ($ventasPorTipo as $medio => $cantidad)
                             <tr>
-                                <th class="px-4 py-2 text-left">{{ $item->tipoVenta}}:</th>
-                                <th class="px-4 py-2 text-left">{{ $item->total_ventas }}</th>
+                                <th class="px-4 py-2 text-left">{{ $medio }}:</th>
+                                <th class="px-4 py-2 text-left">{{ $cantidad }}</th>
 
                             </tr>
                             @endforeach
@@ -138,7 +138,7 @@
             </x-danguer-button>
 
             <x-secondary-button class="ms-3" wire:click="realizarCierre()" wire:loading.attr="disabled">
-                {{ __('Realizar Venta') }}
+                {{ __('Cerrar caja') }}
             </x-secondary-button>
         </x-slot>
     </x-dialog-modal>

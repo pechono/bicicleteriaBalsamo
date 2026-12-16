@@ -105,8 +105,10 @@ Route::prefix('mobile')->group(function () {
     });
 });
 
-// Endpoints que tu PC local va a consumir
-Route::prefix('whatsapp')->group(function () {
+// Endpoints para un programa externo que lea la cola. Exponen teléfonos y mensajes de
+// clientes: solo responden si se define WHATSAPP_QUEUE_TOKEN en .env y se manda como Bearer.
+// (El envío normal no los usa: lo hace el comando whatsapp:procesar.)
+Route::prefix('whatsapp')->middleware(\App\Http\Middleware\TokenColaWhatsApp::class)->group(function () {
     
     // Tu PC local consulta este endpoint para obtener mensajes pendientes
     Route::get('/pending', function () {

@@ -83,7 +83,7 @@
             </td>
             <td>
                 <div class="label">Tipo de venta</div>
-                <div class="val">{{ $datos->tipoVenta ?? '-' }}</div>
+                <div class="val">{{ $medio ?? '-' }}</div>
             </td>
         </tr>
     </table>
@@ -115,9 +115,30 @@
     <table class="tot">
         <tr class="total">
             <td class="k">TOTAL</td>
-            <td class="v">${{ number_format($datos->venta ?? 0, 0, ',', '.') }}</td>
+            <td class="v">${{ number_format($total, 0, ',', '.') }}</td>
         </tr>
+        @foreach ($pagos as $pago)
+            <tr>
+                <td class="k">{{ $pago->tipoVenta->tipoVenta ?? '-' }}</td>
+                <td class="v">${{ number_format($pago->monto, 0, ',', '.') }}</td>
+            </tr>
+        @endforeach
+        @if ($entrega)
+            <tr>
+                <td class="k">Entrega {{ $entrega->tipoVenta->tipoVenta ?? '' }}</td>
+                <td class="v">${{ number_format($entrega->entrega, 0, ',', '.') }}</td>
+            </tr>
+        @endif
+        @if ($pendiente)
+            <tr>
+                <td class="k">Saldo en cuenta corriente</td>
+                <td class="v">${{ number_format(max(0, $total - (int) ($entrega->entrega ?? 0)), 0, ',', '.') }}</td>
+            </tr>
+        @endif
     </table>
+    @if ($pendiente)
+        <p style="font-size:10px; color:#666;">Precios del día. El saldo se cobra al precio vigente el día del pago.</p>
+    @endif
 
     <footer>
         {{ $emp->empresa ?? 'Bicicletería Bálsamo' }} · Comprobante generado el {{ now()->format('d/m/Y H:i') }}

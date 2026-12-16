@@ -377,6 +377,7 @@
                         </select>
 
                         <x-input-error for="tipo_id" class="mt-2" />
+                        @include('livewire.venta.partials.pago-dividido')
                     </div>
 
                     <div class="flex bg-gray-100 pr-4 mb-10 mt-10 h-20 items-center border-gray-300 rounded-lg border  shadow-lg">
@@ -505,11 +506,11 @@
         {{-- ----modal confirmar venta---- --}}
         <x-dialog-modal wire:model.live="confirmarOpVenta" maxWidth="2xl">
             <x-slot name="title">
-                {{ __('Eliminar articulo') }}
+                {{ __('Confirmar venta') }}
             </x-slot>
 
             <x-slot name="content">
-                {{ __('¿Esta seguro de Desea Realizar esta Operacion de Venta') }}
+                {{ __('¿Confirmás esta venta?') }}
             </x-slot>
 
             <x-slot name="footer">

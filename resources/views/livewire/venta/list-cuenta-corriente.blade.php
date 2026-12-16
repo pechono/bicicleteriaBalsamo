@@ -40,7 +40,7 @@
                         </td>
                     </tr>
                     @empty
-                    <h2>No hay registro</h2>
+                    <tr><td class="px-4 py-2" colspan="5">No hay clientes con deuda</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -55,61 +55,115 @@
         </x-slot>
         <x-slot name="content">
             <div class="rounded-t-lg">
-                @if ($verCuentaCorriente)
-                <table class="table-auto w-full">
+                @if ($aviso)
+                    <div class="mb-3 rounded border bg-green-100 px-4 py-2 text-green-800">{{ $aviso }}</div>
+                @endif
+                @if ($clienteCuenta)
+                @php
+                    $aFavor = (int) $entregaSum->sum('entrega');
+                    $saldo  = $deuda - $aFavor;
+                    $pesos  = fn ($n) => '$' . number_format($n, 0, ',', '.');
+                @endphp
+                <div class="text-lg font-semibold">{{ $clienteCuenta->apellido }}, {{ $clienteCuenta->nombre }}</div>
+
+                {{-- Estado de cuenta: compras, total de la deuda y cada entrega restando --}}
+                @php $corre = $deuda; @endphp
+                <table class="table-auto w-full mt-4">
                     <thead>
-                        <tr>
-                            <td class="text-lg rounded border border-white px-4 py-2 bg-slate-300" colspan="2">Cuenta Corriente</td>
-                            <td class="text-lg rounded border border-white px-4 py-2 bg-slate-300" colspan="1">Deuda</td>
-                            <td class="text-lg rounded border px-4 py-2">{{ $op->total }}</td>
+                        <tr class="bg-slate-300">
+                            <th class="px-4 py-2 text-left">Fecha</th>
+                            <th class="px-4 py-2 text-left">Detalle</th>
+                            <th class="px-4 py-2 text-right">Importe</th>
+                            <th class="px-4 py-2 text-right">Saldo</th>
                         </tr>
                     </thead>
                     <tbody>
-                    <tr>
-                        <td class="text-lg rounded border border-r border-b border-white px-4 py-2 bg-slate-300">Cliente</td>
-                        <td class="text-lg rounded border px-4 py-2">{{ $op->apellido }},{{ $op->nombre }}</td>
-                        <td class="text-lg rounded border border-r border-b border-white px-4 py-2 bg-slate-300">Entrega</td>
-                        <td class="text-lg rounded border px-4 py-2">
-                            <!-- Puedes mostrar el total de entrega aquí -->
-                            {{ $entregaSum->sum('entrega') }}
-                        </td>
-                    </tr>
-                    <tr>
-                        <td class="text-lg rounded border px-4 py-2" colspan="3">
-                            <p>* El valor de la deuda está en función de los artículos y si estos varían desde el momento de su entrega.</p>
-                            <p>* Las entregas de dinero se acumularán hasta completar el monto que cancele la deuda.</p>
-                        </td>
-                        <td class="text-lg rounded border px-4 py-2" colspan="1">{{ $op->total - $entregaSum->sum('entrega') }}
-                            @if (($op->total - $entregaSum->sum('entrega'))==0)
-                                <x-secondary-button wire:click='modalCuentaCorriente({{ $IdCliente }})'>
-                                    Ver
-                                </x-secondary-button>
-                            @endif
-                        </td>
-                    </tr>
-                    <tr>
-                        <td class="text-lg rounded border px-4 py-2" colspan="2">
-                            <x-input id="entrega" type="text" class="mt-1 block w-full" wire:model='entrega' placeholder="0"/>
-                            <x-input-error for="entrega" class="mt-2" />
-                        </td>
-                        <td class="text-lg rounded border px-4 py-2" colspan="2">
-                            <button wire:click='pagar()' class="px-2 py-2 bg-green-600 hover:bg-green-300 text-white"> Entregar</button>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td class="text-lg rounded border border-r border-b border-white px-4 py-2 bg-slate-300" colspan="2">Fecha</td>
-                        <td class="text-lg rounded border border-r border-b border-white px-4 py-2 bg-slate-300" colspan="2">Entrega</td>
-                    </tr>
-                    @forelse ($entregaSum as $entrega)
-                    <tr>
-                        <td class="text-lg rounded border px-4 py-2"colspan="2">{{ $entrega->created_at }}</td>
-                        <td class="text-lg rounded border px-4 py-2"colspan="2">{{ $entrega->entrega }}</td>
-                    </tr>
-                    @empty
-                    <td class="text-lg rounded border px-4 py-2"> <h2>No hay Entregas</h2></td>
-                    @endforelse
+                        @forelse ($compras as $c)
+                            <tr wire:key="compra-{{ $c->id }}">
+                                <td class="border px-4 py-2 whitespace-nowrap">{{ $c->fecha->format('d/m/Y') }}</td>
+                                <td class="border px-4 py-2">Compra Op. {{ $c->id }}: {{ $c->detalle }}</td>
+                                <td class="border px-4 py-2 text-right whitespace-nowrap">{{ $pesos($c->importe) }}</td>
+                                <td class="border px-4 py-2"></td>
+                            </tr>
+                        @empty
+                            <tr><td class="border px-4 py-2" colspan="4">No debe compras.</td></tr>
+                        @endforelse
+                        <tr class="bg-slate-300 font-semibold">
+                            <td class="px-4 py-2" colspan="3">Total de la deuda (a precio de hoy)</td>
+                            <td class="px-4 py-2 text-right whitespace-nowrap">{{ $pesos($deuda) }}</td>
+                        </tr>
+                        @foreach ($entregaSum as $ent)
+                            @php $corre -= (int) $ent->entrega; @endphp
+                            <tr wire:key="ent-{{ $ent->id }}">
+                                <td class="border px-4 py-2 whitespace-nowrap">{{ $ent->created_at->format('d/m/Y H:i') }}</td>
+                                <td class="border px-4 py-2">
+                                    @if ((int) $ent->operacion_id === -1)
+                                        Saldo a favor de un pago anterior
+                                    @elseif ((int) $ent->operacion_id > 0)
+                                        Entrega al comprar (Op. {{ $ent->operacion_id }}){{ $ent->tipoVenta ? ' · ' . $ent->tipoVenta->tipoVenta : '' }}
+                                    @else
+                                        Entrega{{ $ent->tipoVenta ? ' · ' . $ent->tipoVenta->tipoVenta : '' }}
+                                    @endif
+                                </td>
+                                <td class="border px-4 py-2 text-right whitespace-nowrap">− {{ $pesos($ent->entrega) }}</td>
+                                <td class="border px-4 py-2 text-right whitespace-nowrap">{{ $corre < 0 ? 'a favor ' . $pesos(-$corre) : $pesos($corre) }}</td>
+                            </tr>
+                        @endforeach
                     </tbody>
                 </table>
+
+                {{-- Resultado --}}
+                <div class="mt-4 px-4 py-3 rounded bg-slate-300 flex justify-between items-center">
+                    <div class="text-xl font-semibold">
+                        @if ($saldo > 0)
+                            Saldo a pagar: {{ $pesos($saldo) }}
+                        @elseif ($saldo < 0)
+                            Saldo a favor del cliente: {{ $pesos(-$saldo) }}
+                        @else
+                            Sin saldo
+                        @endif
+                    </div>
+                    @if ($deuda > 0)
+                        <x-secondary-button wire:click='modalCuentaCorriente({{ $IdCliente }})'>
+                            Cancelar deuda
+                        </x-secondary-button>
+                    @endif
+                </div>
+                <p class="mt-2 text-sm text-gray-500">Las compras se cobran al precio del día. Cuando lo entregado alcanza el total, la deuda se cancela sola.</p>
+
+                {{-- Nueva entrega --}}
+                <div class="mt-4 grid grid-cols-3 gap-2 items-start">
+                    <div>
+                        <select wire:model="tipoEntrega" class="block w-full rounded-md">
+                            <option value="">Medio de pago...</option>
+                            @foreach ($mediosEntrega as $medio)
+                                <option value="{{ $medio->id }}">{{ $medio->tipoVenta }}</option>
+                            @endforeach
+                        </select>
+                        <x-input-error for="tipoEntrega" class="mt-2" />
+                    </div>
+                    <div>
+                        <x-input id="entrega" type="text" class="block w-full" wire:model='entrega' placeholder="Importe"/>
+                        <x-input-error for="entrega" class="mt-2" />
+                    </div>
+                    <div>
+                        <button wire:click='pagar()' class="px-4 py-2 bg-green-600 hover:bg-green-300 text-white rounded">Entregar</button>
+                    </div>
+                </div>
+
+                {{-- Lo ya cancelado --}}
+                @if ($pagadas->isNotEmpty())
+                    <div class="mt-4 px-4 py-2 bg-slate-300 rounded font-semibold">Últimas compras pagadas</div>
+                    <table class="table-auto w-full">
+                        @foreach ($pagadas as $p)
+                            <tr wire:key="pag-{{ $p->id }}">
+                                <td class="border px-4 py-2 whitespace-nowrap">{{ $p->created_at->format('d/m/Y H:i') }}</td>
+                                <td class="border px-4 py-2">Op. {{ $p->operacion_id }}</td>
+                                <td class="border px-4 py-2 text-right whitespace-nowrap">{{ $pesos($p->deuda) }}</td>
+                            </tr>
+                        @endforeach
+                    </table>
+                @endif
                 @endif
             </div>
         </x-slot>
@@ -142,95 +196,7 @@
             <h1>Cuenta Corriente</h1>
         </x-slot>
         <x-slot name="content" class="w-full">
-            <div class='w-full'>
-                <div class="flex justify-between items-center">
-                    <div></div>
-                    <div>
-                        <button wire:click='mostrar()' class="ml-auto text-white bg-blue-500 hover:bg-blue-700 rounded-md p-2">Colocar Precio</button>
-                    </div>
-                </div>
-                <div class="mt-3w-full mt-4">
-                    <table class="table-auto w-full border-collapse border">
-                        <tbody>
-                            @php
-                                $totalVenta = 0;
-                                $prevOperacionId = null;
-                                $div = true;
-                            @endphp
-
-                            @foreach ($operacions as $operacion)
-                                @php
-                                    $totalVenta += $operacion->venta;
-                                @endphp
-
-                                @if ($loop->first || $operacion->id != $prevOperacionId)
-                                    <tr class="mt-10">
-                                        @if ($div)
-                                            @php
-                                                $div = false;
-                                            @endphp
-                                        @else
-                                            <tr>
-                                                <td class="h-8 border-0"></td>
-                                            </tr>
-                                        @endif
-
-                                        <td class="text-lg rounded border-l border-r border-b border-white px-4 py-2 bg-slate-300" colspan="2">
-                                            <div class="flex flex-col space-y-2">
-                                                <div>Operacion: {{ $operacion->id }}</div>
-                                                <div>Fecha: {{ $operacion->created_at }} </div>
-                                            </div>
-                                        </td>
-                                        <td class="text-lg rounded border-l border-r border-b border-white px-4 py-2 bg-slate-300" colspan="2">
-                                            Usuario: {{ $operacion->name }}
-                                        </td>
-                                        <td class="text-lg rounded border-l border-r border-b border-white px-4 py-2 bg-slate-300" colspan="2">
-                                            Cliente: {{ $operacion->apellido }}, {{ $operacion->nombre }}
-                                        </td>
-                                        <td class="text-lg rounded border-l border-r border-b border-white px-4 py-2 bg-slate-300" colspan="3">
-                                            <div>Total: {{ $operacion->venta }}</div>
-                                        </td>
-                                    </tr>
-                                    <tr>
-                                        <td class="text-lg rounded border-l border-r border-b border-white px-4 py-2 bg-slate-300">ID</td>
-                                        <td class="text-lg rounded border-l border-r border-b border-white px-4 py-2 bg-slate-300">Articulo</td>
-                                        <td class="text-lg rounded border-l border-r border-b border-white px-4 py-2 bg-slate-300">Unidad de Venta</td>
-                                        <td class="text-lg rounded border-l border-r border-b border-white px-4 py-2 bg-slate-300">Cantidad</td>
-                                        <td class="text-lg rounded border-l border-r border-b border-white px-4 py-2 bg-slate-300">Precio Actual</td>
-                                        <td class="text-lg rounded border-l border-r border-b border-white px-4 py-2 bg-slate-300">Sub Total</td>
-                                        <td class="text-lg rounded border-l border-r border-b border-white px-4 py-2 bg-slate-300">
-                                            @if ($boton)
-
-                                                @if(!$this->estaDentro($operacion->id))
-                                                    <button wire:click="PonerPrecio({{ $operacion->id }})" class=" text-white bg-green-700 hover:bg-green-500 rounded-md px-2">Pagar</button>
-                                                @else
-                                                    <button wire:click="eliminar({{ $operacion->id }})"  class=" text-white bg-red-700 hover:bg-red-500 rounded-md px-2">Quitar</button>
-                                                @endif
-                                            @endif
-                                        </td>
-                                    </tr>
-                                @endif
-                                <tr>
-                                    <td class="text-lg rounded border px-4 py-2">{{ $operacion->articulo_id }}</td>
-                                    <td class="text-lg rounded border px-4 py-2">{{ $operacion->articulo }} {{ $operacion->presentacion }}-{{ $operacion->unidad }}</td>
-                                    <td class="text-lg rounded border px-4 py-2">{{ $operacion->unidadVenta }}</td>
-                                    <td class="text-lg rounded border px-4 py-2">{{ $operacion->cantidad }}</td>
-                                    <td class="text-lg rounded border px-4 py-2">{{ $operacion->precioF }}</td>
-                                    <td class="text-lg rounded border px-4 py-2">{{ $operacion->precioF * $operacion->cantidad }}</td>
-                                </tr>
-                                @php $prevOperacionId = $operacion->id; @endphp
-                            @endforeach
-                        </tbody>
-                        <tfoot>
-                            <tr class="mt-4 " colspan=''>
-                                <td class=" text-right text-lg rounded border-l border-r border-b border-white px-4 py-2 bg-slate-300" colspan="7">Total {{ $total }}</td>
-                            </tr>
-                        </tfoot>
-                    </table>
-                </div>
-                {{-- fin operacion --}}
-            </div>
-
+            @include('livewire.venta.partials.cobro-operaciones')
         </x-slot>
         <x-slot name="footer">
             <div class="flex justify-between mt-2">
@@ -250,17 +216,17 @@
     {{-- ----modal confirmar Pago---- --}}
     <x-dialog-modal wire:model.live="confirmar" maxWidth="2xl">
         <x-slot name="title">
-            {{ __('Eliminar articulo') }}
+            {{ __('Cobrar cuenta corriente') }}
         </x-slot>
 
         <x-slot name="content">
-            {{ __('¿Esta seguro de Desea Realizar la Operacion de Pago de Cuenta Corriente') }}
+            @include('livewire.venta.partials.cobro-confirmar')
         </x-slot>
 
         <x-slot name="footer">
             <x-danger-button wire:click="cancelar()" wire:loading.attr="disabled">
                 {{ __('Cancelar') }}
-            </x-danguer-button>
+            </x-danger-button>
 
             <x-secondary-button class="ms-3" wire:click="ConfirmarPago()" wire:loading.attr="disabled">
                 {{ __('Realizar Pago') }}

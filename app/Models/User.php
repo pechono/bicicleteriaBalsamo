@@ -43,6 +43,11 @@ class User extends Authenticatable
         'two_factor_secret',
     ];
 
+    public function isAdmin(): bool
+    {
+        return $this->user_type === 'Admin';
+    }
+
     /**
      * The accessors to append to the model's array form.
      *

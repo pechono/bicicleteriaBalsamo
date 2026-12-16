@@ -2,262 +2,123 @@
 
 namespace App\Livewire\Venta;
 
-use App\Models\ArtCuentaCorriente;
-use App\Models\Operacion;
+use App\Livewire\Traits\CobraCuentaCorriente;
 use App\Models\Cliente;
-use App\Models\OpCuentaCorriente;
-use Livewire\Component;
 use App\Models\CuentaCorriente;
-use App\Models\Venta;
-
-use Illuminate\Support\Facades\DB;
+use App\Models\Operacion;
+use App\Models\TipoVenta;
+use Livewire\Component;
 
 class ListCuentaCorriente extends Component
 {
+    use CobraCuentaCorriente;
+
     public $entrega;
+    /** Medio con que se recibe la entrega. */
+    public $tipoEntrega = '';
+    /** Aviso cuando las entregas alcanzaron para cancelar la deuda. */
+    public $aviso = '';
     public $verCuentaCorriente = false;
-    public $IdCliente;
-    public $clientes = [];
-    public $op = [];
-    public $entregaSum = [];
     public $confirmarPago = false;
 
     public function modalCuenta($clienteId)
     {
         $this->IdCliente = $clienteId;
-        $this->queryCuentaCliente();
-        $this->querySumaEntrega();
+        $this->entrega = null;
+        $this->tipoEntrega = '';
+        $this->aviso = '';
+        $this->resetErrorBag();
         $this->verCuentaCorriente = true;
+    }
+
+    public function modalCuentaCorriente($id)
+    {
+        $this->abrirCobro($id);
     }
 
     public function render()
     {
-        $this->queryClientes();
-        return view('livewire.venta.list-cuenta-corriente');
+        // Clientes que deben algo o que tienen plata entregada sin aplicar (saldo a favor).
+        $conDeuda = Operacion::join('ventas', 'ventas.operacion', '=', 'operacions.id')
+            ->where('operacions.venta', 0)->where('ventas.precioF', 0)
+            ->pluck('operacions.cliente_id');
+        $conEntregas = CuentaCorriente::where('cerrado', 0)->pluck('cliente_id');
+        $clientes = Cliente::whereIn('id', $conDeuda->merge($conEntregas)->unique())
+            ->orderBy('apellido')
+            ->get(['id', 'apellido', 'nombre', 'telefono']);
+
+        $pendientes = $this->verCuentaCorriente ? $this->pendientes() : collect();
+
+        return view('livewire.venta.list-cuenta-corriente', [
+            'clientes'   => $clientes,
+            'clienteCuenta' => $this->verCuentaCorriente ? Cliente::find($this->IdCliente) : null,
+            'deuda'      => $this->importe($pendientes),
+            // Compras sin pagar, una por operación, a precio de hoy.
+            'compras'    => $pendientes->groupBy('id')->map(fn ($l) => (object) [
+                'id'        => $l->first()->id,
+                'fecha'     => $l->first()->created_at,
+                'detalle'   => $l->map(fn ($r) => rtrim(rtrim(number_format($r->cantidad, 2, ',', ''), '0'), ',') . ' ' . $r->articulo)->implode(', '),
+                'importe'   => $this->importe($l),
+            ])->sortBy('id')->values(),
+            // Últimas compras ya pagadas, para ver qué se canceló.
+            'pagadas'    => $this->verCuentaCorriente
+                ? CuentaCorriente::where('cliente_id', $this->IdCliente)->where('deuda', '>', 0)->orderByDesc('id')->limit(10)->get()
+                : collect(),
+            'entregaSum' => $this->verCuentaCorriente ? $this->entregasAbiertas()->with('tipoVenta')->orderBy('id')->get() : collect(),
+            'mediosEntrega' => TipoVenta::all()->reject(fn ($t) => $t->clave() === 'cuentaCorriente'),
+        ] + $this->datosCobro());
     }
 
-    public function queryClientes()
+    private function validarEntrega(): void
     {
-        $this->clientes = Cliente::join('operacions', 'operacions.cliente_id', '=', 'clientes.id')
-            ->join('ventas', 'ventas.operacion', '=', 'operacions.id')
-            ->select('clientes.id', 'clientes.apellido', 'clientes.nombre', 'clientes.telefono')
-            ->where('operacions.venta', 0)
-            ->distinct()
-            ->get();
-    }
-
-    public function queryCuentaCliente()
-    {
-        $this->op = Operacion::join('clientes', 'operacions.cliente_id', '=', 'clientes.id')
-            ->join('ventas', 'ventas.operacion', '=', 'operacions.id')
-            ->join('articulos', 'articulos.id', '=', 'ventas.articulo_id')
-            ->select('clientes.id', 'clientes.apellido', 'clientes.nombre', 'clientes.telefono', DB::raw('SUM(ventas.cantidad * articulos.precioF) as total'))
-            ->where('operacions.cliente_id', $this->IdCliente)
-            ->where('operacions.venta', 0)
-            ->groupBy('clientes.id', 'clientes.apellido', 'clientes.nombre', 'clientes.telefono')
-            ->first();
-    }
-
-    public function querySumaEntrega()
-    {
-        $this->entregaSum = CuentaCorriente::where('cliente_id', $this->IdCliente)
-            ->where('cerrado', 0)
-            ->select('entrega', 'created_at')->orderBy('id', 'desc')
-            ->get();
+        $this->validate([
+            'entrega'     => 'required|integer|min:1',
+            'tipoEntrega' => 'required|integer|exists:tipo_ventas,id',
+        ], [
+            'tipoEntrega.required' => 'Elegí con qué medio paga.',
+            'entrega.required' => 'Ingresá el importe.',
+            'entrega.integer'  => 'Ingresá el importe sin puntos ni centavos.',
+            'entrega.min'      => 'El importe tiene que ser mayor a 0.',
+        ]);
     }
 
     public function pagar()
     {
+        $this->validarEntrega();
         $this->confirmarPago = true;
     }
 
     public function entregaCuentaCorriente()
     {
+        $this->validarEntrega();
+        if (TipoVenta::esCuentaCorriente($this->tipoEntrega)) {
+            $this->addError('tipoEntrega', 'Elegí con qué medio paga.');
+            $this->confirmarPago = false;
+            return;
+        }
         CuentaCorriente::create([
-            'usuario_id' => auth()->user()->id,
-            'cliente_id' => $this->IdCliente,
-            'entrega' => $this->entrega,
-            'deuda' => 0,
+            'usuario_id'   => auth()->id(),
+            'cliente_id'   => $this->IdCliente,
+            'entrega'      => (int) $this->entrega,
+            'tipoVenta_id' => (int) $this->tipoEntrega,
+            'deuda'        => 0,
             'operacion_id' => 0,
-            'cerrado' => 0
+            'cerrado'      => 0,
         ]);
 
-        // Asegúrate de que el formulario de entrega esté vacío después de la creación
         $this->entrega = null;
-
-        // Vuelve a cargar las entregas para actualizar la vista
-        $this->querySumaEntrega();
-        $this->queryCuentaCliente();
-        // Mantén el modal abierto para mostrar la actualización
-        $this->verCuentaCorriente = true;
+        $this->tipoEntrega = '';
         $this->confirmarPago = false;
-    }
-    // ---------------------
-    public $boton=false;
-    public $verOperacion=false;
-    public $operacions=[];
 
-
-    public function mostrar(){
-        $this->boton=true;
-        $this->operacions=Operacion::join('ventas','ventas.operacion','=','operacions.id')->join('tipo_ventas','tipo_ventas.id','=','operacions.tipoVenta_id')->join('users','users.id','=','operacions.usuario_id')->join('clientes','clientes.id','=','operacions.cliente_id')
-            ->join('articulos','articulos.id','=', 'ventas.articulo_id')->join('unidads','unidads.id','=','articulos.unidad_id')
-            ->join('categorias','categorias.id','=','articulos.categoria_id')->select('operacions.id','ventas.articulo_id','operacions.venta','clientes.apellido','clientes.nombre',
-            'users.name','operacions.created_at AS Fecha','tipo_ventas.tipoVenta','articulos.articulo','articulos.precioI', 'articulos.precioF','ventas.cantidad','articulos.presentacion',
-            'unidads.unidad','categoria', 'ventas.descuento','unidadVenta','operacions.created_at')
-            ->where('clientes.id',$this->IdCliente)->where('tipo_ventas.id',4) ->where('operacions.venta',0)
-        ->orderBy('operacions.id', 'desc')->get();
-    }
-    public function estaDentro($op)
-    {
-
-        return OpCuentaCorriente::where('operacion_id', $op)->exists();
-    }
-    public function modalCuentaCorriente($id)
-    {
-
-        $this->verOperacion=true;
-        $this->operacions=Operacion::join('ventas','ventas.operacion','=','operacions.id')->join('tipo_ventas','tipo_ventas.id','=','operacions.tipoVenta_id')
-           ->join('users','users.id','=','operacions.usuario_id')->join('clientes','clientes.id','=','operacions.cliente_id')
-           ->join('articulos','articulos.id','=', 'ventas.articulo_id')->join('unidads','unidads.id','=','articulos.unidad_id')
-           ->join('categorias','categorias.id','=','articulos.categoria_id')->select('operacions.id','ventas.articulo_id','operacions.venta','clientes.apellido','clientes.nombre',
-           'users.name','operacions.created_at AS Fecha','tipo_ventas.tipoVenta','articulos.articulo','articulos.precioI','ventas.precioF','ventas.cantidad','articulos.presentacion',
-           'unidads.unidad','categoria', 'ventas.descuento','unidadVenta','operacions.created_at')
-        ->where('clientes.id',$this->IdCliente)->where('tipo_ventas.id',4)->where('operacions.venta',0)->orderBy('operacions.id', 'desc')
-        ->get();
-
-    }
-    public $total=0;
-    public function PonerPrecio($operacion) {
-        $arts=Operacion::join('ventas','ventas.operacion','=','operacions.id')
-        ->join('tipo_ventas','tipo_ventas.id','=','operacions.tipoVenta_id')
-        ->join('users','users.id','=','operacions.usuario_id')
-        ->join('clientes','clientes.id','=','operacions.cliente_id')
-        ->join('articulos','articulos.id','=', 'ventas.articulo_id')
-        ->join('unidads','unidads.id','=','articulos.unidad_id')
-        ->join('categorias','categorias.id','=','articulos.categoria_id')
-        ->select('ventas.id','ventas.articulo_id','operacions.venta','articulos.precioI', 'articulos.precioF','ventas.cantidad')
-        ->where('operacions.id',$operacion)
-        ->where('tipo_ventas.id',4)
-        ->orderBy('operacions.id', 'desc')
-        ->get();
-
-        foreach ($arts as $art) {
-            $this->total+=$art->precioF*$art->cantidad;
-            ArtCuentaCorriente::create([
-                'venta_id'=>$art->id,
-                'precioI'=>$art->precioI,
-                'precioF'=>$art->precioF
-
-            ]);
+        // Si lo acumulado ya cubre la deuda (a precio de hoy), se cancela sola; lo que sobre queda a favor.
+        $pendientes = $this->pendientes();
+        $deuda      = $this->importe($pendientes);
+        $entregado  = (int) $this->entregasAbiertas()->sum('entrega');
+        if ($pendientes->isNotEmpty() && $entregado >= $deuda) {
+            $this->seleccion = $pendientes->pluck('id')->unique()->values()->all();
+            $this->ConfirmarPago();
+            $this->aviso = 'Con esta entrega se canceló toda la deuda'
+                . ($entregado > $deuda ? '. Le quedan $' . number_format($entregado - $deuda, 0, ',', '.') . ' a favor.' : '.');
         }
-
-        OpCuentaCorriente::create([
-            'total'=>$this->total,
-            'operacion_id'=>$operacion
-        ]);
-
-        $this->operacions=Operacion::join('ventas','ventas.operacion','=','operacions.id')->join('tipo_ventas','tipo_ventas.id','=','operacions.tipoVenta_id')->join('users','users.id','=','operacions.usuario_id')->join('clientes','clientes.id','=','operacions.cliente_id')
-            ->join('articulos','articulos.id','=', 'ventas.articulo_id')->join('unidads','unidads.id','=','articulos.unidad_id')
-            ->join('categorias','categorias.id','=','articulos.categoria_id')->select('operacions.id','ventas.articulo_id','operacions.venta','clientes.apellido','clientes.nombre',
-            'users.name','operacions.created_at AS Fecha','tipo_ventas.tipoVenta','articulos.articulo','articulos.precioI', 'articulos.precioF','ventas.cantidad','articulos.presentacion',
-            'unidads.unidad','categoria', 'ventas.descuento','unidadVenta','operacions.created_at')
-            ->where('clientes.id',$this->IdCliente)->where('tipo_ventas.id',4) ->where('operacions.venta',0)
-        ->orderBy('operacions.id', 'desc')->get();
-
-    }
-    public function eliminar($operacion)
-    {
-        $arts=Operacion::join('ventas','ventas.operacion','=','operacions.id')
-        ->join('tipo_ventas','tipo_ventas.id','=','operacions.tipoVenta_id')
-        ->join('users','users.id','=','operacions.usuario_id')
-        ->join('clientes','clientes.id','=','operacions.cliente_id')
-        ->join('articulos','articulos.id','=', 'ventas.articulo_id')
-        ->join('unidads','unidads.id','=','articulos.unidad_id')
-        ->join('categorias','categorias.id','=','articulos.categoria_id')
-        ->select('ventas.id','ventas.articulo_id','operacions.venta','articulos.precioI', 'articulos.precioF','ventas.cantidad')
-        ->where('operacions.id',$operacion)
-        ->get();
-
-        foreach ($arts as $art) {
-            $this->total-=$art->precioF*$art->cantidad;
-            ArtCuentaCorriente::where('venta_id',$art->id)->delete();
-        }
-        OpCuentaCorriente::where('operacion_id',$operacion)->delete();
-
-
-        $this->operacions=Operacion::join('ventas','ventas.operacion','=','operacions.id')->join('tipo_ventas','tipo_ventas.id','=','operacions.tipoVenta_id')->join('users','users.id','=','operacions.usuario_id')->join('clientes','clientes.id','=','operacions.cliente_id')
-            ->join('articulos','articulos.id','=', 'ventas.articulo_id')->join('unidads','unidads.id','=','articulos.unidad_id')
-            ->join('categorias','categorias.id','=','articulos.categoria_id')->select('operacions.id','ventas.articulo_id','operacions.venta','clientes.apellido','clientes.nombre',
-            'users.name','operacions.created_at AS Fecha','tipo_ventas.tipoVenta','articulos.articulo','articulos.precioI', 'articulos.precioF','ventas.cantidad','articulos.presentacion',
-            'unidads.unidad','categoria', 'ventas.descuento','unidadVenta','operacions.created_at')
-            ->where('clientes.id',$this->IdCliente)->where('tipo_ventas.id',4) ->where('operacions.venta',0)
-        ->orderBy('operacions.id', 'desc')->get();
-    }
-    public $confirmar=false;
-    public function confirmarCuenta(){
-        $this->confirmar=true;
-    }
-    public function ConfirmarPago()
-    {
-        $operacion=OpCuentaCorriente::all();
-        foreach($operacion as $op){
-            CuentaCorriente::create([
-                'cliente_id'=>$this->IdCliente,
-                'usuario_id'=>auth()->user()->id,
-                'operacion_id'=>$op->operacion_id,
-                'entrega'=>$this->total,
-                'deuda'=>$this->total,
-                'cerrado'=>1
-                ]);
-
-                $arts=Operacion::join('ventas','ventas.operacion','=','operacions.id')
-                ->join('tipo_ventas','tipo_ventas.id','=','operacions.tipoVenta_id')
-                ->join('users','users.id','=','operacions.usuario_id')
-                ->join('clientes','clientes.id','=','operacions.cliente_id')
-                ->join('articulos','articulos.id','=', 'ventas.articulo_id')
-                ->join('unidads','unidads.id','=','articulos.unidad_id')
-                ->join('categorias','categorias.id','=','articulos.categoria_id')
-                ->select('ventas.id','ventas.articulo_id','operacions.venta','articulos.precioI', 'articulos.precioF','ventas.cantidad')
-                ->where('operacions.id',$op->operacion_id)
-                ->get();
-                $subTotalOP=0;
-                foreach ($arts as $art) {
-                    $subTotalOP+=$art->precioF*$art->cantidad;
-                }
-                $pagoOp=Operacion::where('operacions.id',$op->operacion_id);
-                $pagoOp->update([
-                    'venta'=>$subTotalOP,
-                ]);
-        }
-        $artC=ArtCuentaCorriente::All();
-        foreach ($artC as $art){
-            Venta::where('ventas.id',$art->venta_id)->update([
-                'precioI'=>$art->precioI,
-                'precioF'=>$art->precioF
-            ]);
-        }
-        $cerrarEntregas=CuentaCorriente::where('cliente_id', $this->IdCliente)
-            ->where('cerrado', 0);
-
-        foreach($cerrarEntregas as $ent){
-            CuentaCorriente::where('cliente_id', $this->IdCliente)
-            ->where('cerrado', 0)->update(['cerrado'=>1]);
-        }
-
-
-        $this->borrarVar();
-    }
-    public function borrarVar()
-    {
-        $this->total=0;
-        ArtCuentaCorriente::truncate();
-        OpCuentaCorriente::truncate();
-        $this->verOperacion=false;
-        $this->confirmar=false;
-
-    }
-    public function cancelar(){
-        $this->borrarVar();
     }
 }

@@ -18,10 +18,13 @@ use Illuminate\Support\Facades\DB;
 use Livewire\Component;
 use Livewire\WithPagination;
 use PhpParser\Node\Stmt\If_;
+use App\Livewire\Traits\PagoDividido;
+use App\Services\RegistroVenta;
 
 class VentaCart extends Component
 {
     use WithPagination;
+    use PagoDividido;
 
     public $active=1;
     public $q;
@@ -55,7 +58,7 @@ class VentaCart extends Component
          ];
     public $BloquearBoton;
     public function cancelarBoton(){
-        if (Car::exists()) {
+        if (Car::where('user_id', auth()->user()->id)->exists()) {
               $this->BloquearBoton=true;
         } else {
             $this->BloquearBoton=false;
@@ -180,7 +183,7 @@ class VentaCart extends Component
     public function updateSave($idart,$stockArt){
        
         if ($stockArt >= $this->cantidadArt) {
-            $this->validate(['cantidadArt' => 'required|numeric']);
+            $this->validate(['cantidadArt' => 'required|numeric|gt:0']);
             Car::where('user_id', auth()->user()->id)
                ->where('articulo_id', '=', $idart)
                ->update(['cantidad' => $this->cantidadArt]);
@@ -197,7 +200,7 @@ class VentaCart extends Component
     public function save($idart,$stockArt){
         $this->addCar($idart);
         if ($stockArt >= $this->cantidadArt){
-            $this->validate(['cantidadArt'=>'required|numeric']);
+            $this->validate(['cantidadArt'=>'required|numeric|gt:0']);
             $this->addCar($idart);
             Car::create([
                 'articulo_id'=>$idart,
@@ -259,7 +262,7 @@ class VentaCart extends Component
     }
 
     public function saveDescuento($idart){
-        $this->validate(['descArt'=>'required|numeric']);
+        $this->validate(['descArt'=>'required|numeric|min:0|max:100']);
         Car::where('user_id', auth()->user()->id)->where('articulo_id',$idart)->update([
             'descuento'=>$this->descArt
         ]);
@@ -276,7 +279,7 @@ class VentaCart extends Component
     public $operacion;
     // -----------op
     public function tipoVenta(){
-        if($this->tipo_id==4){
+        if(TipoVenta::esCuentaCorriente($this->tipo_id)){
              $this->ac='';
         }else{
              $this->cuentaCorriente=0;
@@ -284,10 +287,10 @@ class VentaCart extends Component
         }
      }
 
-     public function ConfirmarVenta()
+     /** Renglones del carrito de este usuario, con el precio que se va a cobrar. */
+     private function renglones()
      {
-
-        $inTheCar = Car::where('user_id', auth()->user()->id)
+        return Car::where('user_id', auth()->user()->id)
         ->join('articulos', 'cars.articulo_id', '=', 'articulos.id')
         ->join('categorias', 'categorias.id', '=', 'articulos.categoria_id')
         ->join('unidads', 'unidads.id', '=', 'articulos.unidad_id')
@@ -296,70 +299,15 @@ class VentaCart extends Component
             'articulos.descuento', 'articulos.unidadVenta', 'articulos.precioF', 'articulos.precioI', 'articulos.caducidad', 'articulos.detalles',
             'articulos.suelto', 'articulos.activo', 'stocks.stock', 'stocks.stockMinimo', 'cars.cantidad', 'cars.articulo_id', 'cars.descuento')
         ->get();
-    
-        // $this->Total();
-        $this->validate(['tipo_id'=>'required|numeric','cliente_id'=>'required|numeric']);
+     }
 
-         if($this->tipo_id==4)
-         {
-             Operacion::create([
-                 'usuario_id'=>auth()->user()->id,
-                 'tipoVenta_id'=>$this->tipo_id,
-                 'cliente_id'=>$this->cliente_id,
-                 'detalles'=>'-',
-                 'venta'=>0,
+     public function ConfirmarVenta()
+     {
+        $operacion = $this->cerrandoModal(function () {
+            $this->validate(['tipo_id'=>'required|integer|exists:tipo_ventas,id','cliente_id'=>'required|integer|exists:clientes,id']);
 
-             ]);
-             $operacion=Operacion::latest()->first();
-             $id=$operacion->id;
-             foreach($inTheCar as $car){
-                 Venta::create([
-                     'articulo_id'=>$car->articulo_id,
-                     'cantidad'=>$car->cantidad,
-                     'precioI'=>0,
-                     'precioF'=>0,
-                     'descuento'=>$car->descuento,
-                     'operacion'=>$operacion->id,
-
-                 ]);
-
-             $changeStock=Stock::where('articulo_id',$car->articulo_id)->first();
-             $changeStock->update([
-                 'stock'=>$changeStock->stock - $car->cantidad,
-             ]);
-
-
-             }
-
-         }else{
-
-             Operacion::create([
-                 'usuario_id'=>auth()->user()->id,
-                 'tipoVenta_id'=>$this->tipo_id,
-                 'cliente_id'=>$this->cliente_id,
-                 'detalles'=>'-',
-                 'venta'=>$this->total,
-
-             ]);
-             $operacion=Operacion::latest()->first();
-             $id=$operacion->id;
-             foreach($inTheCar as $car){
-                 Venta::create([
-                     'articulo_id'=>$car->articulo_id,
-                     'cantidad'=>$car->cantidad,
-                     'precioI'=>$car->precioI,
-                     'precioF'=>$car->precioF,
-                     'descuento'=>$car->descuento,
-                     'operacion'=>$operacion->id,
-
-                 ]);
-                 $changeStock=Stock::where('articulo_id',$car->articulo_id)->first();
-                 $changeStock->update([
-                     'stock'=>$changeStock->stock - $car->cantidad,
-                 ]);
-
-             }
-         }
+            return RegistroVenta::registrar((int) $this->cliente_id, (int) $this->tipo_id, $this->renglones(), $this->segundoPago());
+        });
 
          Car::where('user_id', auth()->user()->id)->delete();//Car::truncate();
          $this->cliente_id='';
@@ -450,12 +398,14 @@ class VentaCart extends Component
      public $confirmarOpVenta=false;
 
      public function PreguntaConfirmarVenta(){
+        $this->validate(['cliente_id'=>'required|integer|exists:clientes,id'], ['cliente_id.required'=>'Elegí el cliente.']);
+        $this->revisarPagos($this->renglones());
         $this->confirmarOpVenta=true;
       }
 
      public function cancelarOperacion()
      {   $this->cancelarBoton();
-         Car::truncate();
+         Car::where('user_id', auth()->user()->id)->delete();
          $this->cliente_id='';
          $this->clienteConfirmado=false;
          $this->clienteSeleccionadoNombre='';

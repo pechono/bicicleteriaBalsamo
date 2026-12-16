@@ -36,4 +36,7 @@ return [
         'token'      => env('WHATSAPP_TOKEN', ''),
     ],
 
+    // Vacío = los endpoints /api/whatsapp/* quedan cerrados.
+    'whatsapp_queue_token' => env('WHATSAPP_QUEUE_TOKEN', ''),
+
 ];

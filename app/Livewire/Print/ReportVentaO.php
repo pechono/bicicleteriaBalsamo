@@ -5,6 +5,7 @@ namespace App\Livewire\Print;
 use App\Models\Empresa;
 use Livewire\Component;
 use App\Models\Operacion;
+use App\Models\TipoVenta;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 
@@ -27,7 +28,8 @@ class ReportVentaO extends Component
         ->join('unidads','unidads.id','=','articulos.unidad_id')
         ->select('operacions.id','operacions.venta','clientes.apellido','clientes.nombre',
         'users.name','operacions.created_at AS Fecha', 'tipo_ventas.tipoVenta','ventas.articulo_id',
-        'articulos.articulo', 'ventas.precioF','ventas.cantidad', 'articulos.presentacion','unidads.unidad','ventas.descuento')
+        'articulos.articulo', 'ventas.precioF','ventas.cantidad', 'articulos.presentacion','unidads.unidad','ventas.descuento',
+        'articulos.precioF as precioActual')
         ->where('operacions.id',$operacion)->get();
 
         $datos=Operacion::join('ventas','ventas.operacion','=','operacions.id')
@@ -44,7 +46,21 @@ class ReportVentaO extends Component
         $emp=Empresa::first();
 
 
-        return Pdf::loadView('livewire.print.report-venta-o', compact('ventaOp','emp','datos'));
+        $op    = Operacion::with(['tipoVenta', 'pagos.tipoVenta'])->find($operacion);
+        $medio = $op?->medioPago();
+        $pagos = $op?->pagos ?? collect(); // solo si se pagó con dos medios
+        $entrega = $op?->entregaInicial()->with('tipoVenta')->first(); // cuenta corriente con entrega
+
+        // Cuenta corriente sin cobrar: se guarda en 0, así que se muestra a precio del día.
+        $pendiente = $op && (int) $op->venta === 0 && TipoVenta::esCuentaCorriente($op->tipoVenta_id);
+        if ($pendiente) {
+            $ventaOp->each(fn ($l) => $l->precioF = $l->precioActual);
+        }
+        $total = $pendiente
+            ? (int) round($ventaOp->sum(fn ($l) => $l->cantidad * $l->precioF * (1 - ($l->descuento ?? 0) / 100)))
+            : (int) ($datos->venta ?? 0);
+
+        return Pdf::loadView('livewire.print.report-venta-o', compact('ventaOp','emp','datos','medio','pagos','entrega','pendiente','total'));
     }
 
     public function generateReport($operacion)

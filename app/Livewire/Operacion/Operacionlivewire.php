@@ -9,6 +9,7 @@ use App\Models\Operacion;
 use App\Models\Stock;
 use App\Models\TipoVenta;
 use App\Models\Venta;
+use App\Services\RegistroVenta;
 use Livewire\Component;
 
 
@@ -59,7 +60,7 @@ class Operacionlivewire extends Component
         return view('livewire.operacion.operacionlivewire',compact('total','tipoVentas','clientes'));
     }
     public function tipoVenta(){
-       if($this->tipo_id==4){
+       if(TipoVenta::esCuentaCorriente($this->tipo_id)){
             $this->ac='';
        }else{
             $this->cuentaCorriente=0;
@@ -69,84 +70,18 @@ class Operacionlivewire extends Component
 
     public function ConfirmarVenta()
     {
-        $inTheCar=Car::join('articulos','cars.articulo_id','=','articulos.id')
+        $this->validate(['tipo_id'=>'required|integer|exists:tipo_ventas,id','cliente_id'=>'required|integer|exists:clientes,id']);
+        $inTheCar=Car::where('user_id', auth()->id())->join('articulos','cars.articulo_id','=','articulos.id')
         ->join('categorias', 'categorias.id', '=', 'articulos.categoria_id')
         ->join('unidads', 'unidads.id', '=', 'articulos.unidad_id')
         ->join('stocks', 'stocks.articulo_id','=','articulos.id')
         ->select( 'cars.articulo_id','articulos.id', 'articulos.articulo', 'categorias.categoria', 'articulos.presentacion', 'unidads.unidad',
         'articulos.descuento', 'articulos.unidadVenta', 'articulos.precioF', 'articulos.precioI', 'articulos.caducidad', 'articulos.detalles',
         'articulos.suelto', 'articulos.activo','stocks.stock','stocks.stockMinimo', 'cars.cantidad','cars.articulo_id','cars.descuento')->get();
-        $total=0;
 
-        foreach($inTheCar as $car){
-            $subtotal=($car->cantidad*$car->precioF)-($car->cantidad*$car->precioF)*$car->descuento/100;
-            $total+=$subtotal;
+        $operacion=RegistroVenta::registrar((int) $this->cliente_id, (int) $this->tipo_id, $inTheCar, null, $this->detalles ?: '--');
 
-        }
-        if($this->detalles==''){
-            $this->detalles='--';
-        }
-
-        if($this->tipo_id==4)
-        {
-            Operacion::create([
-                'usuario_id'=>auth()->user()->id,
-                'tipoVenta_id'=>$this->tipo_id,
-                'cliente_id'=>$this->cliente_id,
-                'detalles'=>$this->detalles,
-                'venta'=>0,
-
-            ]);
-            $operacion=Operacion::latest()->first();
-            $id=$operacion->id;
-            foreach($inTheCar as $car){
-                Venta::create([
-                    'articulo_id'=>$car->articulo_id,
-                    'cantidad'=>$car->cantidad,
-                    'precioI'=>0,
-                    'precioF'=>0,
-                    'descuento'=>$car->descuento,
-                    'operacion'=>$operacion->id,
-
-                ]);
-            $changeStock=Stock::where('articulo_id',$car->articulo_id)->first();
-            $changeStock->update([
-                'stock'=>$changeStock->stock - $car->cantidad,
-            ]);
-
-
-            }
-
-        }else{
-            Operacion::create([
-                'usuario_id'=>auth()->user()->id,
-                'tipoVenta_id'=>$this->tipo_id,
-                'cliente_id'=>$this->cliente_id,
-                'detalles'=>$this->detalles,
-                'venta'=>$total,
-
-            ]);
-            $operacion=Operacion::latest()->first();
-            $id=$operacion->id;
-            foreach($inTheCar as $car){
-                Venta::create([
-                    'articulo_id'=>$car->articulo_id,
-                    'cantidad'=>$car->cantidad,
-                    'precioI'=>$car->precioI,
-                    'precioF'=>$car->precioF,
-                    'descuento'=>$car->descuento,
-                    'operacion'=>$operacion->id,
-
-                ]);
-                $changeStock=Stock::where('articulo_id',$car->articulo_id)->first();
-                $changeStock->update([
-                    'stock'=>$changeStock->stock - $car->cantidad,
-                ]);
-
-            }
-        }
-
-        Car::truncate();
+        Car::where('user_id', auth()->id())->delete();
         return redirect()->route('venta.reporte',['operacion'=>$operacion,'volver'=>'venta.ventaExpress']);
     }
 
@@ -185,7 +120,7 @@ class Operacionlivewire extends Component
 
     public function cancelarOperacion()
     {
-        Car::truncate();
+        Car::where('user_id', auth()->id())->delete();
 
         return redirect()->route('venta.index');
     }

@@ -8,6 +8,11 @@ use Illuminate\Support\Facades\Hash;
 
 class GestionUser extends Component
 {
+    public function boot()
+    {
+        abort_unless(auth()->user()?->isAdmin(), 403);
+    }
+
     public $modalAddUser = false;
     public $modalEditUser = false;
     public $nombre;
@@ -100,7 +105,7 @@ class GestionUser extends Component
             'Operator' => 2,
             'Usuario' => 3
         ];
-        $this->tipoUser = $tipoMapReverse[$user->user_type];
+        $this->tipoUser = $tipoMapReverse[$user->user_type] ?? 3;
         
         $this->resetValidation();
         $this->modalEditUser = true;

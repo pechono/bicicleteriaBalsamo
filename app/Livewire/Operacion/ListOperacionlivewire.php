@@ -119,13 +119,14 @@ class ListOperacionlivewire extends Component
         $query->orderBy($this->sortBy, $this->sortAsc ? 'asc' : 'desc');
         
         $ops = $query->paginate(10);
+        $medios = Operacion::mediosPago($ops->pluck('id'));
 
         $aniosUnicos = Operacion::selectRaw('YEAR(created_at) AS anio')
             ->distinct()
             ->orderBy('anio', 'desc')
             ->pluck('anio');
 
-        return view('livewire.operacion.list-operacionlivewire', compact('ops', 'aniosUnicos'));
+        return view('livewire.operacion.list-operacionlivewire', compact('ops', 'aniosUnicos', 'medios'));
     }
 
     public function verOp($oper)
@@ -167,7 +168,7 @@ class ListOperacionlivewire extends Component
     $this->operacion = $this->os['id'];
     $this->cliente = $this->os['apellido'] . " " . $this->os['Fecha'];
     $this->usuario = $this->os['name'];
-    $this->tipo = $this->os['tipoVenta'];
+    $this->tipo = Operacion::find($this->os['id'])->medioPago();
     $this->tipoId = $this->os['tipoId'];
     $this->venta = $this->os['venta'];
     $this->suma = $this->os['sumaVentas'];

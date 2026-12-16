@@ -311,8 +311,8 @@ class TallerProcesoMobileController extends Controller
                 }
             }
 
-            // tipo_id 5 = cuenta corriente: operación y ventas en 0 (igual que la web)
-            $esCtaCte = (int)$request->tipo_id === 5;
+            // cuenta corriente: operación y ventas en 0 (igual que la web)
+            $esCtaCte = TipoVenta::esCuentaCorriente($request->tipo_id);
 
             $operacion = Operacion::create([
                 'usuario_id'   => $request->user()->id,

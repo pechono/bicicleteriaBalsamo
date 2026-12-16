@@ -231,7 +231,7 @@
                 <x-input-error for="cliente_id" class="mt-2" />
             </div>
             <div class="w-full md:w-1/3 h-full flex  flex-col rounded-lg border shadow-lg p-4 ">
-                <div class="text-lg px-5">Seleccionar Cliente</div>
+                <div class="text-lg px-5">Tipo de Venta</div>
                 <select id="tipo_id" class="block w-full mt-4 text-1xl rounded-md" wire:model='tipo_id' wire:click='tipoVenta()'>
                     <option value="">Seleccionar...</option>
                     @foreach ($tipoVentas as $tipo)
@@ -241,6 +241,7 @@
                     @endforeach
                 </select>
                 <x-input-error for="tipo_id" class="mt-2" />
+                @include('livewire.venta.partials.pago-dividido')
                 <div class="text-xl px-5">  </div>
 
             </div>

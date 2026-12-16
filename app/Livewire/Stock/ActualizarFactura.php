@@ -145,6 +145,7 @@ class ActualizarFactura extends Component
     /** Da de alta el ítem del catálogo como artículo activo con stock (promueve). */
     public function darDeAlta()
     {
+        $this->soloAdmin();
         if (!$this->enCatalogo || !$this->listaId) {
             $this->addError('codigo', 'Primero buscá un artículo.');
             return;
@@ -229,6 +230,7 @@ class ActualizarFactura extends Component
 
     public function guardar()
     {
+        $this->soloAdmin();
         if (!$this->encontrado || !$this->artId) {
             $this->addError('codigo', 'Primero buscá un artículo.');
             return;
@@ -277,6 +279,12 @@ class ActualizarFactura extends Component
 
         // Reset para el siguiente
         $this->reset(['codigo', 'encontrado', 'artId', 'nombre', 'stockActual', 'costoActual', 'ventaActual', 'cantidadRecibida', 'nuevoCosto']);
+    }
+
+    /** Cambia precios y da de alta artículos: solo el admin. */
+    private function soloAdmin(): void
+    {
+        abort_unless(auth()->user()?->isAdmin(), 403);
     }
 
     public function render()

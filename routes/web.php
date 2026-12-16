@@ -71,7 +71,7 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
         Route::get('/', fn() => view('cliente.index'))->name('cliente.index');
     });
 
-    Route::prefix('articulo')->group(function () {
+    Route::prefix('articulo')->middleware('admin')->group(function () {
         Route::get('/grupo', fn() => view('articulo.articuloGrupo'))->name('articulo.articuloGrupo');
         Route::get('/importar-lista', fn() => view('articulo.importarLista'))->name('articulo.importarLista');
         Route::get('/catalogo', fn() => view('articulo.catalogo'))->name('articulo.catalogo');
@@ -134,7 +134,7 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
         Route::get('/pedido/pedido/{id}', [PrintPedido::class, 'generateReport'])->name('pedidoImprimir');
         Route::get('/pedidorealizados', fn() => view('stock.pedidoRealizado'))->name('stock.pedidoRealizado');
         Route::get('/stock', [StockImprimir::class, 'generateReport'])->name('stockImprimir');
-        Route::get('/actualizar-factura', fn() => view('stock.actualizarFactura'))->name('stock.actualizarFactura');
+        Route::get('/actualizar-factura', fn() => view('stock.actualizarFactura'))->middleware('admin')->name('stock.actualizarFactura');
     });
 
     // Rutas para reportes y comprobantes
@@ -156,26 +156,26 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
         Route::get('/cuenta-corriente', fn() => view('mayorista.cuentaCorriente'))->name('mayorista.cuentaCorriente');
     });
 
-    Route::prefix('proveedor')->group(function () {
+    Route::prefix('proveedor')->middleware('admin')->group(function () {
         Route::get('/', fn() => view('proveedor.proveedor'))->name('proveedor.proveedor');
         Route::get('/creargrupo', fn() => view('proveedor.crearGrupo'))->name('proveedor.crearGrupo');
         Route::get('/grupoarticulo', fn() => view('proveedor.articuloGrupo'))->name('proveedor.articuloGrupo');
     });
 
     // Rutas de gestión de precios
-    Route::prefix('gestion/precio')->group(function () {
+    Route::prefix('gestion/precio')->middleware('admin')->group(function () {
         Route::get('/preciogrupo', fn() => view('gestion.precio.precioGrupo'))->name('gestion.precio.precioGrupo');
         Route::get('/preciocambiar', fn() => view('gestion.precio.precioCambiar'))->name('gestion.precio.precioCambiar');
     });
 
     // Rutas de ofertas
-    Route::prefix('oferta')->group(function () {
+    Route::prefix('oferta')->middleware('admin')->group(function () {
         Route::get('/list', fn() => view('oferta.ofertaList'))->name('oferta.ofertaList');
         Route::get('/crear', fn() => view('oferta.ofertaCreate'))->name('oferta.ofertaCreate');
         Route::get('/gestion', fn() => view('oferta.ofertaGestion'))->name('oferta.ofertaGestion');
 
     }); 
-    Route::get('/imagenes/cargar', fn() => view('imagenes.imagenes'))->name('imagenes.imagenes');
+    Route::get('/imagenes/cargar', fn() => view('imagenes.imagenes'))->middleware('admin')->name('imagenes.imagenes');
 
 
     Route::get('/servicio/ingresar', fn() => view('service.ingresarBike'))->name('service.ingresarBike');
@@ -193,7 +193,7 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
     Route::get('/servicio/cuenta-mecanico', fn() => view('service.cuentaMecanico'))->name('service.cuentaMecanico');
 
     Route::get('/gestion/user', function() { return view('admin.gestionUsuario');
-            })->name('admin.gestionUsuario');
+            })->middleware('admin')->name('admin.gestionUsuario');
 
     Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified'])->group(function () {
         // ... otras rutas ...

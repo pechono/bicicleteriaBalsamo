@@ -21,7 +21,6 @@
             ['route' => 'stock.recibirCatalogo',  'label' => '📥 Recibir Pedidos de Catálogo'],
             ['route' => 'stock.pedidoRealizado',  'label' => '✅ Pedidos Realizados'],
             ['route' => 'stockImprimir',          'label' => '🖨️ Imprimir Stock', 'blank' => true],
-            ['route' => 'stock.actualizarFactura','label' => '🧾 Actualizar desde factura'],
         ]],
         ['id' => 'informes', 'icon' => '📈', 'label' => 'Estadísticas', 'items' => [
             ['route' => 'informes.masVendidos', 'label' => '📊 Más Vendidos'],
@@ -46,6 +45,7 @@
             ['route' => 'gestion.precio.precioCambiar',  'label' => '💰 Cambio Precio Artículos'],
             ['route' => 'gestion.precio.precioGrupo',    'label' => '📊 Cambio Precio Grupo'],
             ['route' => 'proveedor.proveedor',           'label' => '🏭 Proveedor'],
+            ['route' => 'stock.actualizarFactura',       'label' => '🧾 Actualizar desde factura'],
             ['route' => 'admin.gestionUsuario',          'label' => '👥 Gestionar Usuarios'],
         ]],
         ['id' => 'oferta', 'icon' => '🏷️', 'label' => 'Ofertas', 'items' => [

@@ -143,7 +143,7 @@
                         <td class="border px-4 py-2 text-center">{{ $op->id }}</td>
                         <td class="border px-4 py-2 text-right">${{ number_format($op->venta, 2) }}</td>
                         <td class="border px-4 py-2">{{ \Carbon\Carbon::parse($op->Fecha)->format('d/m/Y H:i') }}</td>
-                        <td class="border px-4 py-2">{{ $op->tipoVenta }}</td>
+                        <td class="border px-4 py-2">{{ $medios[$op->id] ?? $op->tipoVenta }}</td>
                         <td class="border px-4 py-2">{{ $op->apellido }}, {{ $op->nombre }}</td>
                         <td class="border px-4 py-2">{{ $op->name }}</td>
                         <td class="border px-4 py-2 text-center">

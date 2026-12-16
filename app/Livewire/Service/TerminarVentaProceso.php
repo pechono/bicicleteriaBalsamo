@@ -21,10 +21,13 @@ use Livewire\WithPagination;
 use PhpParser\Node\Stmt\If_;
 
 use Livewire\Component;
+use App\Livewire\Traits\PagoDividido;
+use App\Services\RegistroVenta;
 
 class TerminarVentaProceso extends Component
 {
     use WithPagination;
+    use PagoDividido;
 
     public $active=1;
     public $q;
@@ -48,7 +51,7 @@ class TerminarVentaProceso extends Component
     
     public $BloquearBoton;
     public function cancelarBoton(){
-        if (Car::exists()) {
+        if (Car::where('user_id', auth()->user()->id)->exists()) {
               $this->BloquearBoton=true;
         } else {
             $this->BloquearBoton=false;
@@ -87,11 +90,11 @@ class TerminarVentaProceso extends Component
             ->distinct('egreso_bicis.id')  // Distinct por ID de egreso
             ->get();
         
-          car::truncate();
+          Car::where('user_id', auth()->user()->id)->delete();
         foreach($procesos as $aCard){
             Car::create([
                 'articulo_id'=>$aCard->id,
-                'operacionCar'=>$aCard->nro_ingreso,
+                'operacionCar'=>0, // 0 = viene del taller (ya descontó stock); 100 = agregado ahora
                 'cantidad'=>$aCard->cantidad,
                 'precio'=>$aCard->precio_final, // conserva el precio definido al terminar (incluye mano de obra)
                 'user_id'=>auth()->user()->id,
@@ -132,7 +135,7 @@ class TerminarVentaProceso extends Component
         ->get();
     
         
-        $countCar = Car::count();
+        $countCar = $inTheCar->count();
         $tipoVentas=TipoVenta::all();
         $clientes=Cliente::all();
         $this->cancelarBoton();
@@ -222,7 +225,7 @@ class TerminarVentaProceso extends Component
         if ($stockArt >= $cantidad) {
             $this->esMdO
                 ? $this->validate(['precioMdO' => 'required|numeric|min:1'])
-                : $this->validate(['cantidadArt' => 'required|numeric']);
+                : $this->validate(['cantidadArt' => 'required|numeric|gt:0']);
 
             $data = ['cantidad' => $cantidad];
             if ($this->esMdO) { $data['precio'] = (int) round($this->precioMdO); }
@@ -245,7 +248,7 @@ class TerminarVentaProceso extends Component
         if ($stockArt >= $cantidad){
             $this->esMdO
                 ? $this->validate(['precioMdO' => 'required|numeric|min:1'])
-                : $this->validate(['cantidadArt'=>'required|numeric']);
+                : $this->validate(['cantidadArt'=>'required|numeric|gt:0']);
 
             Car::create([
                 'articulo_id'=>$idart,
@@ -306,7 +309,7 @@ class TerminarVentaProceso extends Component
     }
 
     public function saveDescuento($idart){
-        $this->validate(['descArt'=>'required|numeric']);
+        $this->validate(['descArt'=>'required|numeric|min:0|max:100']);
         Car::where('user_id', auth()->user()->id)->where('articulo_id',$idart)->update([
             'descuento'=>$this->descArt
         ]);
@@ -323,7 +326,7 @@ class TerminarVentaProceso extends Component
     public $operacion;
     // -----------op
     public function tipoVenta(){
-        if($this->tipo_id==5){
+        if(TipoVenta::esCuentaCorriente($this->tipo_id)){
              $this->ac='';
         }else{
              $this->cuentaCorriente=0;
@@ -331,97 +334,51 @@ class TerminarVentaProceso extends Component
         }
      }
 
-     public function ConfirmarVenta()
+     /** Renglones del carrito de este usuario, con el precio que se va a cobrar. */
+     private function renglones()
      {
-
-        $inTheCar = Car::where('user_id', auth()->user()->id)
+        return Car::where('user_id', auth()->user()->id)
         ->join('articulos', 'cars.articulo_id', '=', 'articulos.id')
         ->join('categorias', 'categorias.id', '=', 'articulos.categoria_id')
         ->join('unidads', 'unidads.id', '=', 'articulos.unidad_id')
         ->join('stocks', 'stocks.articulo_id', '=', 'articulos.id')
         ->select('articulos.id', 'articulos.articulo', 'categorias.categoria', 'articulos.presentacion', 'unidads.unidad',
             'articulos.descuento', 'articulos.unidadVenta', DB::raw('COALESCE(cars.precio, articulos.precioF) as precioF'), 'articulos.precioI', 'articulos.caducidad', 'articulos.detalles',
-            'articulos.suelto', 'articulos.activo', 'stocks.stock', 'stocks.stockMinimo', 'cars.cantidad', 'cars.articulo_id', 'cars.descuento','stocks.codigo_proveedor')
+            'articulos.suelto', 'articulos.activo', 'stocks.stock', 'stocks.stockMinimo', 'cars.cantidad', 'cars.operacionCar', 'cars.articulo_id', 'cars.descuento','stocks.codigo_proveedor')
         ->get();
-    
-         $this->Total();
-        $this->validate(['tipo_id'=>'required|numeric']);
+     }
 
-         if($this->tipo_id==5)
-         {
-             Operacion::create([
-                 'usuario_id'=>auth()->user()->id,
-                 'tipoVenta_id'=>$this->tipo_id,
-                 'cliente_id'=>$this->clienteId,
-                 'detalles'=>'-',
-                 'venta'=>0,
+     public function ConfirmarVenta()
+     {
+        $operacion = $this->cerrandoModal(function () {
+            $this->validate(['tipo_id'=>'required|integer|exists:tipo_ventas,id']);
 
-             ]);
-             $operacion=Operacion::latest()->first();
-             $id=$operacion->id;
-             foreach($inTheCar as $car){
-                 Venta::create([
-                     'articulo_id'=>$car->articulo_id,
-                     'cantidad'=>$car->cantidad,
-                     'precioI'=>0,
-                     'precioF'=>0,
-                     'descuento'=>$car->descuento,
-                     'operacion'=>$operacion->id,
-                     ]);
+            return DB::transaction(function () {
+                // Bloqueado: la misma bici no se puede entregar (ni cobrar) dos veces.
+                $ingreso = NroIngreso::lockForUpdate()->findOrFail($this->nroI);
+                if ($ingreso->estado === 'Entregado') {
+                    throw ValidationException::withMessages(['carrito' => 'Esta bici ya fue entregada.']);
+                }
 
-                if($car->operacionCar==100){
-                        $changeStock=Stock::where('articulo_id',$car->articulo_id)->first();
-                        $changeStock->update([
-                            'stock'=>$changeStock->stock - $car->cantidad,
-                        ]);
-                    }
-             }
-            // Actualiza TODOS los egresos relacionados al nro_ingreso=2
-            NroEgreso::join('egreso_bicis', 'egreso_bicis.nro_egreso', '=', 'nro_egresos.id')
-                ->join('ingreso_bicis', 'ingreso_bicis.id', '=', 'egreso_bicis.ingreso_bici_id')
-                ->where('ingreso_bicis.nro_ingreso', $this->nroI)
-                ->update(['nro_egresos.operacion' =>$operacion->id ]);
-         }else{
+                // Lo usado en el taller ya descontó stock al terminar; acá solo lo agregado ahora (100).
+                $operacion = RegistroVenta::registrar((int) $this->clienteId, (int) $this->tipo_id, $this->renglones(),
+                    $this->segundoPago(), '-', fn ($car) => (int) $car->operacionCar === 100);
 
-             Operacion::create([
-                 'usuario_id'=>auth()->user()->id,
-                 'tipoVenta_id'=>$this->tipo_id,
-                 'cliente_id'=>$this->clienteId,
-                 'detalles'=>'-',
-                 'venta'=>$this->total,
+                // Vincula los egresos de este ingreso con la operación
+                NroEgreso::join('egreso_bicis', 'egreso_bicis.nro_egreso', '=', 'nro_egresos.id')
+                    ->join('ingreso_bicis', 'ingreso_bicis.id', '=', 'egreso_bicis.ingreso_bici_id')
+                    ->where('ingreso_bicis.nro_ingreso', $this->nroI)
+                    ->update(['nro_egresos.operacion' => $operacion->id]);
 
-             ]);
-             $operacion=Operacion::latest()->first();
-             $id=$operacion->id;
-             foreach($inTheCar as $car){
-                 Venta::create([
-                     'articulo_id'=>$car->articulo_id,
-                     'cantidad'=>$car->cantidad,
-                     'precioI'=>$car->precioI,
-                     'precioF'=>$car->precioF,
-                     'descuento'=>$car->descuento,
-                     'operacion'=>$operacion->id,
+                $ingreso->update(['estado' => 'Entregado']);
 
-                 ]);
-                 if($car->operacionCar==100){
-                    $changeStock=Stock::where('articulo_id',$car->articulo_id)->first();
-                    $changeStock->update([
-                        'stock'=>$changeStock->stock - $car->cantidad,
-                    ]);
-                 }
-
-             }
-             // Actualiza TODOS los egresos relacionados al nro_ingreso=2
-NroEgreso::join('egreso_bicis', 'egreso_bicis.nro_egreso', '=', 'nro_egresos.id')
-    ->join('ingreso_bicis', 'ingreso_bicis.id', '=', 'egreso_bicis.ingreso_bici_id')
-    ->where('ingreso_bicis.nro_ingreso', $this->nroI)
-    ->update(['nro_egresos.operacion' =>$operacion->id ]);
-         }
+                return $operacion;
+            });
+        });
 
          Car::where('user_id', auth()->user()->id)->delete(); //Car::truncate();
          $this->tipo_id='';
          $this->cancelarBoton();
-          NroIngreso::find($this->nroI)->update(['estado' => 'Entregado']);
 
          return redirect()->route('venta.reporte',['operacion'=>$operacion,'volver'=>'venta.ventaExpress']);
      }
@@ -432,12 +389,13 @@ NroEgreso::join('egreso_bicis', 'egreso_bicis.nro_egreso', '=', 'nro_egresos.id'
      public $confirmarOpVenta=false;
 
      public function PreguntaConfirmarVenta(){
+        $this->revisarPagos($this->renglones());
         $this->confirmarOpVenta=true;
       }
 
      public function cancelarOperacion()
      {   $this->cancelarBoton();
-         Car::truncate();
+         Car::where('user_id', auth()->user()->id)->delete();
         
          return redirect()->route('venta.ventaExpress');
      }

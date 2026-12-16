@@ -53,7 +53,7 @@
                         </td>
                     </tr>
                     @empty
-                    <h2>No hay registro</h2>
+                    <tr><td class="px-4 py-2" colspan="5">No hay clientes con deuda</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -70,95 +70,7 @@
 
         </x-slot>
         <x-slot name="content" class="w-full">
-            <div class='w-full'>
-                <div class="flex justify-between items-center">
-                    <div></div>
-                    <div>
-                        <button wire:click='mostrar()' class="ml-auto text-white bg-blue-500 hover:bg-blue-700 rounded-md p-2">Colocar Precio</button>
-                    </div>
-                </div>
-                <div class="mt-3w-full mt-4">
-                    <table class="table-auto w-full border-collapse border">
-                        <tbody>
-                            @php
-                                $totalVenta = 0;
-                                $prevOperacionId = null;
-                                $div = true;
-                            @endphp
-
-                            @foreach ($operacions as $operacion)
-                                @php
-                                    $totalVenta += $operacion->venta;
-                                @endphp
-
-                                @if ($loop->first || $operacion->id != $prevOperacionId)
-                                    <tr class="mt-10">
-                                        @if ($div)
-                                            @php
-                                                $div = false;
-                                            @endphp
-                                        @else
-                                            <tr>
-                                                <td class="h-8 border-0"></td>
-                                            </tr>
-                                        @endif
-
-                                        <td class="text-lg rounded border-l border-r border-b border-white px-4 py-2 bg-slate-300" colspan="2">
-                                            <div class="flex flex-col space-y-2">
-                                                <div>Operacion: {{ $operacion->id }}</div>
-                                                <div>Fecha: {{ $operacion->created_at }} </div>
-                                            </div>
-                                        </td>
-                                        <td class="text-lg rounded border-l border-r border-b border-white px-4 py-2 bg-slate-300" colspan="2">
-                                            Usuario: {{ $operacion->name }}
-                                        </td>
-                                        <td class="text-lg rounded border-l border-r border-b border-white px-4 py-2 bg-slate-300" colspan="2">
-                                            Cliente: {{ $operacion->apellido }}, {{ $operacion->nombre }}
-                                        </td>
-                                        <td class="text-lg rounded border-l border-r border-b border-white px-4 py-2 bg-slate-300" colspan="3">
-                                            <div>Total: {{ $operacion->venta }}</div>
-                                        </td>
-                                    </tr>
-                                    <tr>
-                                        <td class="text-lg rounded border-l border-r border-b border-white px-4 py-2 bg-slate-300">ID</td>
-                                        <td class="text-lg rounded border-l border-r border-b border-white px-4 py-2 bg-slate-300">Articulo</td>
-                                        <td class="text-lg rounded border-l border-r border-b border-white px-4 py-2 bg-slate-300">Unidad de Venta</td>
-                                        <td class="text-lg rounded border-l border-r border-b border-white px-4 py-2 bg-slate-300">Cantidad</td>
-                                        <td class="text-lg rounded border-l border-r border-b border-white px-4 py-2 bg-slate-300">Precio Actual</td>
-                                        <td class="text-lg rounded border-l border-r border-b border-white px-4 py-2 bg-slate-300">Sub Total</td>
-                                        <td class="text-lg rounded border-l border-r border-b border-white px-4 py-2 bg-slate-300">
-                                            @if ($boton)
-
-                                                @if(!$this->estaDentro($operacion->id))
-                                                    <button wire:click="PonerPrecio({{ $operacion->id }})" class=" text-white bg-green-700 hover:bg-green-500 rounded-md px-2">Pagar</button>
-                                                @else
-                                                    <button wire:click="eliminar({{ $operacion->id }})"  class=" text-white bg-red-700 hover:bg-red-500 rounded-md px-2">Quitar</button>
-                                                @endif
-                                            @endif
-                                        </td>
-                                    </tr>
-                                @endif
-                                <tr>
-                                    <td class="text-lg rounded border px-4 py-2">{{ $operacion->articulo_id }}</td>
-                                    <td class="text-lg rounded border px-4 py-2">{{ $operacion->articulo }} {{ $operacion->presentacion }}-{{ $operacion->unidad }}</td>
-                                    <td class="text-lg rounded border px-4 py-2">{{ $operacion->unidadVenta }}</td>
-                                    <td class="text-lg rounded border px-4 py-2">{{ $operacion->cantidad }}</td>
-                                    <td class="text-lg rounded border px-4 py-2">{{ $operacion->precioF }}</td>
-                                    <td class="text-lg rounded border px-4 py-2">{{ $operacion->precioF * $operacion->cantidad }}</td>
-                                </tr>
-                                @php $prevOperacionId = $operacion->id; @endphp
-                            @endforeach
-                        </tbody>
-                        <tfoot>
-                            <tr class="mt-4 " colspan=''>
-                                <td class=" text-right text-lg rounded border-l border-r border-b border-white px-4 py-2 bg-slate-300" colspan="7">Total {{ $total }}</td>
-                            </tr>
-                        </tfoot>
-                    </table>
-                </div>
-                {{-- fin operacion --}}
-            </div>
-
+            @include('livewire.venta.partials.cobro-operaciones')
         </x-slot>
         <x-slot name="footer">
             <div class="flex justify-between mt-2">
@@ -178,17 +90,17 @@
     {{-- ----modal confirmar Pago---- --}}
     <x-dialog-modal wire:model.live="confirmar" maxWidth="2xl">
         <x-slot name="title">
-            {{ __('Eliminar articulo') }}
+            {{ __('Cobrar cuenta corriente') }}
         </x-slot>
 
         <x-slot name="content">
-            {{ __('¿Esta seguro de Desea Realizar la Operacion de Pago de Cuenta Corriente') }}
+            @include('livewire.venta.partials.cobro-confirmar')
         </x-slot>
 
         <x-slot name="footer">
             <x-danger-button wire:click="cancelar()" wire:loading.attr="disabled">
                 {{ __('Cancelar') }}
-            </x-danguer-button>
+            </x-danger-button>
 
             <x-secondary-button class="ms-3" wire:click="ConfirmarPago()" wire:loading.attr="disabled">
                 {{ __('Realizar Pago') }}
