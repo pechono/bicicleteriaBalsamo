@@ -130,7 +130,61 @@ class VentaMayorista extends Component
 
     public function procesarVenta(): void
     {
-        $total = $this->totalCarrito();
+        if (empty($this->carrito) || !$this->cliente_id) { $this->modalConfirmar = false; return; }
+        if (!in_array($this->tipo_pago, ['efectivo', 'transferencia', 'cuenta_corriente'], true)) {
+            $this->dispatch('notify', 'Elegí una forma de pago válida', 'warning');
+            return;
+        }
+
+        // Los precios se recalculan acá: el carrito viaja por el navegador y podría venir alterado.
+        $items = [];
+        foreach ($this->carrito as $item) {
+            $art = Articulo::find($item['articulo_id'] ?? 0);
+            $cantidad = (float) ($item['cantidad'] ?? 0);
+            if (!$art || $cantidad <= 0) {
+                $this->dispatch('notify', 'Hay un artículo inválido en el carrito', 'error');
+                return;
+            }
+            $porcentaje = (float) ($item['porcentaje'] ?? 0);
+            $grupoArt   = GruposArticulos::where('articulo_id', $art->id)->first();
+            $grupo      = $grupoArt ? Grupos::find($grupoArt->grupo_id) : null;
+            $iva        = (bool) (($grupo ? Proveedor::find($grupo->proveedor_id) : null)?->iva_incluido ?? false);
+            $items[] = [
+                'articulo_id'      => $art->id,
+                'nombre'           => $art->articulo,
+                'cantidad'         => $cantidad,
+                'precio_costo'     => (float) $art->precioI,
+                'precio_mayorista' => $art->calcularPrecioMayorista($porcentaje, $iva),
+                'porcentaje'       => $porcentaje,
+            ];
+        }
+
+        // Stock suficiente, mirado con la fila bloqueada para que dos ventas a la vez no lo pasen a negativo.
+        try {
+            $venta = \Illuminate\Support\Facades\DB::transaction(function () use ($items) {
+                foreach ($items as $i) {
+                    $st = Stock::where('articulo_id', $i['articulo_id'])->lockForUpdate()->first();
+                    if (!$st || $st->stock < $i['cantidad']) {
+                        throw new \RuntimeException("No hay stock suficiente de {$i['nombre']}");
+                    }
+                }
+                return $this->grabarVenta($items);
+            });
+        } catch (\RuntimeException $e) {
+            $this->modalConfirmar = false;
+            $this->dispatch('notify', $e->getMessage(), 'error');
+            return;
+        }
+
+        $this->ultimaVentaId  = $venta->id;
+        $this->modalConfirmar = false;
+        $this->modalExito     = true;
+        $this->carrito = []; $this->cliente_id = null; $this->busquedaCliente = ''; $this->tipo_pago = 'efectivo'; $this->observaciones = '';
+    }
+
+    private function grabarVenta(array $items): VentaMayoristaModel
+    {
+        $total = array_sum(array_map(fn ($i) => $i['precio_mayorista'] * $i['cantidad'], $items));
         $venta = VentaMayoristaModel::create([
             'cliente_mayorista_id' => $this->cliente_id,
             'total'     => $total,
@@ -138,7 +192,7 @@ class VentaMayorista extends Component
             'pagado'    => $this->tipo_pago !== 'cuenta_corriente',
             'observaciones' => $this->observaciones,
         ]);
-        foreach ($this->carrito as $item) {
+        foreach ($items as $item) {
             VentaMayoristaItem::create([
                 'venta_mayorista_id'  => $venta->id,
                 'articulo_id'         => $item['articulo_id'],
@@ -158,10 +212,7 @@ class VentaMayorista extends Component
                 'venta_mayorista_id' => $venta->id,
             ]);
         }
-        $this->ultimaVentaId  = $venta->id;
-        $this->modalConfirmar = false;
-        $this->modalExito     = true;
-        $this->carrito = []; $this->cliente_id = null; $this->busquedaCliente = ''; $this->tipo_pago = 'efectivo'; $this->observaciones = '';
+        return $venta;
     }
 
     public function render()

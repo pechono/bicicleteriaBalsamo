@@ -305,7 +305,7 @@ class VentaExpress extends Component
     public $msj;
     public $descArt = 0;
     public $cantidadArt;
-    public $esMdO = false;   // el ítem que se agrega/edita es mano de obra (categoría 1)
+    public $esMdO = false;   // el ítem es el artículo 1 "Mano de Obra" (precio a definir)
     public $precioMdO;       // precio a cobrar por esa mano de obra
     public $proveedor_id;
     public $iva_incluido;
@@ -341,8 +341,8 @@ class VentaExpress extends Component
             ->where('articulos.activo', $this->active)
             ->find($id);
 
-        // Mano de obra (categoría 1): precio editable, cantidad = 1.
-        $this->esMdO = Articulo::where('id', $id)->value('categoria_id') == 1;
+        // Artículo 1 "Mano de Obra": precio editable, cantidad = 1. Los demás servicios van a su precio.
+        $this->esMdO = Articulo::esManoDeObra($id);
         $this->precioMdO = $this->articulosMuestra->precioF;
         if ($this->esMdO) { $this->cantidadArt = 1; }
 
@@ -379,7 +379,7 @@ class VentaExpress extends Component
         $this->cantidadArt = $update->cantidad;
 
         // Mano de obra: precio editable (el actual de la línea o el del artículo), cantidad = 1.
-        $this->esMdO = Articulo::where('id', $id)->value('categoria_id') == 1;
+        $this->esMdO = Articulo::esManoDeObra($id);
         $this->precioMdO = $update->precio ?? $this->articulosMuestra->precioF;
         if ($this->esMdO) { $this->cantidadArt = 1; }
 

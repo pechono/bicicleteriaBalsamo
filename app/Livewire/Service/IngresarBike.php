@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Service;
 
+use Illuminate\Support\Facades\DB;
 use App\Models\Bici;
 use App\Models\Articulo;
 use Livewire\Component;
@@ -279,28 +280,30 @@ public function guardarIngreso()
         $a++;
     }
 
-    Bici::create([
-        'cliente_id' => $this->cliente->id,
-        'tipo_id' => $this->selectedTypes,
-        'marca_id' => $this->selectedBrands,
-        'color' => $c,
-        'detalles' => '',]);
-    
-    NroIngreso::create([
-        'detalles' =>'-' .$this->notaProceso,
-        'estado'=>'Pendiente'
-    ]);
-    $nroIng=NroIngreso::max('id') ?? 0;
+    // Se usan la bici y el ingreso recién creados (no "el último"): dos ingresos a la vez no se mezclan.
+    $nroIng = DB::transaction(function () use ($c) {
+        $bici = Bici::create([
+            'cliente_id' => $this->cliente->id,
+            'tipo_id' => $this->selectedTypes,
+            'marca_id' => $this->selectedBrands,
+            'color' => $c,
+            'detalles' => '',]);
 
-    
+        $nro = NroIngreso::create([
+            'detalles' =>'-' .$this->notaProceso,
+            'estado'=>'Pendiente'
+        ]);
+
         foreach ($this->procesosSeleccionados as $procesoId) {
             IngresoBici::create([
-                'bici_id' => Bici::max('id'),
-                'nro_ingreso' => $nroIng,
+                'bici_id' => $bici->id,
+                'nro_ingreso' => $nro->id,
                 'articulo_id' => $procesoId,
-                
             ]);
         }
+
+        return $nro->id;
+    });
     session()->flash('message', 'Ingreso guardado correctamente');
     return redirect()->route('service.ingresoImp', ['nro_ingreso' => $nroIng]);
     }

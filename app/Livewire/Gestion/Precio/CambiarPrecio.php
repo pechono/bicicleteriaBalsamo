@@ -55,8 +55,8 @@ class CambiarPrecio extends Component
     public $precioF, $precioI, $porcentaje;
 
     protected $rules=[
-        'precioI'=>'required|numeric',
-        'precioF'=>'required|numeric',
+        'precioI'=>'required|numeric|min:0',
+        'precioF'=>'required|numeric|min:0',
 
     ];
 
@@ -74,11 +74,16 @@ class CambiarPrecio extends Component
     public function nuevoPrecio($id)
     {
         $this->validate();
-        $cambio=Articulo::find($id);
+        $cambio=Articulo::findOrFail($id);
+        $antes = [(int) $cambio->precioI, (int) $cambio->precioF];
         $cambio->update([
             'precioI'=>$this->precioI,
             'precioF'=>$this->precioF,
         ]);
+        // Mismo historial que al editar desde Stock.
+        if ($antes !== [(int) $this->precioI, (int) $this->precioF]) {
+            \App\Models\HistoriasPrecio::create(['articulo_id' => $id, 'precioIcial' => (int) $this->precioI, 'precioFinal' => (int) $this->precioF]);
+        }
         $this->modalPrecio=false;
         
     }

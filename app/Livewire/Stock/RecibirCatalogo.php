@@ -143,7 +143,8 @@ class RecibirCatalogo extends Component
         ]);
 
         $item = PedidoCatalogoItem::find($this->recibiendoItemId);
-        if (!$item) {
+        if (!$item || $item->recibido) {
+            // Ya recibido (doble clic o dos personas a la vez): no se suma el stock otra vez.
             $this->cerrarModal();
             return;
         }

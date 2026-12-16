@@ -7,6 +7,14 @@ use Illuminate\Database\Eloquent\Model;
 
 class Articulo extends Model
 {
+    /** Artículo 1 "Mano de Obra": el único cuyo precio se define en cada venta. */
+    public const MANO_DE_OBRA_ID = 1;
+
+    public static function esManoDeObra($id): bool
+    {
+        return (int) $id === self::MANO_DE_OBRA_ID;
+    }
+
     use HasFactory;
     protected $fillable = [
         'articulo',

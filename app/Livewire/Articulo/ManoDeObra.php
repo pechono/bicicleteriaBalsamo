@@ -93,6 +93,11 @@ class ManoDeObra extends Component
 
     public function toggleActivo($id)
     {
+        // El artículo 1 "Mano de Obra" es el de precio libre en cada venta: no se desactiva.
+        if (Articulo::esManoDeObra($id)) {
+            $this->dispatch('notify', 'La Mano de Obra (artículo 1) no se puede desactivar', 'warning');
+            return;
+        }
         $art = Articulo::where('categoria_id', self::CATEGORIA_SERVICIOS)->find($id);
         if ($art) {
             $art->activo = $art->activo ? 0 : 1;

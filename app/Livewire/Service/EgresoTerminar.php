@@ -29,7 +29,7 @@ use PhpParser\Node\Stmt\If_;
 class EgresoTerminar extends Component
 {
     public $nro, $cantidadArt, $descArt, $NroDatos,$idBici;
-    public $esMdO = false;   // el ítem que se agrega/edita es mano de obra (categoría 1)
+    public $esMdO = false;   // el ítem es el artículo 1 "Mano de Obra" (precio a definir)
     public $precioMdO;       // precio a cobrar por esa mano de obra
     use WithWhatsApp;
     public function mount($nro_ingreso)
@@ -227,7 +227,7 @@ class EgresoTerminar extends Component
         ->where('articulos.activo', $this->active)
         ->find($id);
 
-        $this->esMdO = Articulo::where('id', $id)->value('categoria_id') == 1;
+        $this->esMdO = Articulo::esManoDeObra($id);
         $this->precioMdO = $this->articulosMuestra->precioF;
         if ($this->esMdO) { $this->cantidadArt = 1; }
 
@@ -245,7 +245,7 @@ class EgresoTerminar extends Component
         $update=Car::where('user_id', auth()->user()->id)->where('articulo_id','=',$id)->first();
         $this->cantidadArt=$update->cantidad;
 
-        $this->esMdO = Articulo::where('id', $id)->value('categoria_id') == 1;
+        $this->esMdO = Articulo::esManoDeObra($id);
         $this->precioMdO = $update->precio ?? $this->articulosMuestra->precioF;
         if ($this->esMdO) { $this->cantidadArt = 1; }
 

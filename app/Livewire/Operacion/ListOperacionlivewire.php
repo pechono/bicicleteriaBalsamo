@@ -176,55 +176,8 @@ class ListOperacionlivewire extends Component
         $this->verOperacion = true;
     }
 
-    public function cancelarCuenta($operacion)
-    {
-        $this->sumTotal = 0;
-        
-        // Obtener los artículos de la venta
-        $this->listArt = Venta::join('articulos', 'articulos.id', '=', 'ventas.articulo_id')
-            ->join('unidads', 'unidads.id', '=', 'articulos.unidad_id')
-            ->select('ventas.*', 'articulos.articulo', 'articulos.presentacion', 'unidads.unidad')
-            ->where('ventas.operacion', $operacion)
-            ->get();
-        
-        foreach($this->listArt as $v) {
-            $this->sumTotal += $v->cantidad * $v->precioF;
-        }
-        
-        $this->detalles = true;
-    }
-    
-    public function confirmarCancelacion()
-    {
-        DB::beginTransaction();
-        try {
-            // Actualizar cada venta
-            foreach($this->listArt as $v) {
-                Venta::where('id', $v->id)->update([
-                    'precioF' => $v->precioF,
-                    'precioI' => $v->precioI,
-                ]);
-            }
-            
-            // Actualizar la operación
-            Operacion::where('id', $this->idOp)->update([
-                'venta' => $this->sumTotal
-            ]);
-            
-            // Crear cuenta corriente (ajusta según tu lógica)
-            // CuentaCorriente::create([...]);
-            
-            DB::commit();
-            $this->detalles = false;
-            $this->verOperacion = false;
-            session()->flash('message', 'Cuenta cancelada exitosamente');
-            $this->dispatch('refreshComponent');
-            
-        } catch (\Exception $e) {
-            DB::rollback();
-            session()->flash('error', 'Error al cancelar la cuenta: ' . $e->getMessage());
-        }
-    }
+    // "Cancelar cuenta" se quitó: no cobraba nada y decía que sí. Las deudas se cobran
+    // en Pago Cuenta Corriente, que pide el medio y lo suma al cierre de caja.
 
     public function cancelarDE()
     {

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Mobile;
 use App\Http\Controllers\Controller;
 use App\Models\Cliente;
 use App\Models\CuentaCorriente;
+use App\Services\SaldoCuentaCorriente;
 use App\Models\Operacion;
 use Illuminate\Http\Request;
 
@@ -35,11 +36,8 @@ class ClienteMobileController extends Controller
 
         // Adjuntar saldo de cuenta corriente a cada cliente
         $ids = $clientes->pluck('id');
-        $saldos = CuentaCorriente::whereIn('cliente_id', $ids)
-            ->where('cerrado', 0)
-            ->selectRaw('cliente_id, SUM(deuda) - SUM(entrega) as saldo')
-            ->groupBy('cliente_id')
-            ->pluck('saldo', 'cliente_id');
+        // Lo que debe a precio de hoy menos lo entregado (mismo cálculo que la web).
+        $saldos = SaldoCuentaCorriente::saldos($ids);
 
         return response()->json(
             $clientes->map(fn($c) => array_merge($c->toArray(), [
@@ -56,26 +54,33 @@ class ClienteMobileController extends Controller
     {
         $cliente = Cliente::findOrFail($id);
 
-        $movimientos = CuentaCorriente::where('cliente_id', $id)
+        // Compras sin pagar (a precio de hoy) y entregas abiertas, de la más nueva a la más vieja.
+        $compras = SaldoCuentaCorriente::compras($id)->map(fn ($c) => [
+            'id'           => null,
+            'operacion_id' => $c['operacion_id'],
+            'entrega'      => 0,
+            'deuda'        => $c['importe'],
+            'fecha'        => $c['created_at']?->format('d/m/Y H:i'),
+            'tipo'         => 'deuda',
+            'orden'        => $c['created_at'],
+        ]);
+        $entregas = CuentaCorriente::where('cliente_id', $id)
             ->where('cerrado', 0)
-            ->orderByDesc('created_at')
-            ->select('id', 'operacion_id', 'entrega', 'deuda', 'created_at')
-            ->limit(50)
+            ->select('id', 'operacion_id', 'entrega', 'created_at')
             ->get()
             ->map(fn($m) => [
                 'id'          => $m->id,
                 'operacion_id'=> $m->operacion_id,
                 'entrega'     => (int) $m->entrega,
-                'deuda'       => (int) $m->deuda,
+                'deuda'       => 0,
                 'fecha'       => $m->created_at?->format('d/m/Y H:i'),
-                'tipo'        => $m->deuda > 0 ? 'deuda' : 'pago',
+                'tipo'        => 'pago',
+                'orden'       => $m->created_at,
             ]);
+        $movimientos = $compras->concat($entregas)->sortByDesc('orden')->take(50)
+            ->map(fn ($m) => collect($m)->except('orden')->all())->values();
 
-        $saldo = (int) round(
-            CuentaCorriente::where('cliente_id', $id)->where('cerrado', 0)
-                ->selectRaw('SUM(deuda) - SUM(entrega) as saldo')
-                ->value('saldo') ?? 0
-        );
+        $saldo = SaldoCuentaCorriente::saldo($id);
 
         return response()->json([
             'cliente'      => [
@@ -101,7 +106,15 @@ class ClienteMobileController extends Controller
             return response()->json(['message' => 'Sin permisos.'], 403);
         }
 
-        $request->validate(['monto' => 'required|integer|min:1']);
+        $request->validate([
+            'monto'        => 'required|integer|min:1',
+            // Opcional: medio con que pagó, para que el cierre de caja lo sume donde corresponde.
+            'tipoVenta_id' => 'nullable|integer|exists:tipo_ventas,id',
+        ]);
+        $medio = $request->integer('tipoVenta_id') ?: null;
+        if ($medio && \App\Models\TipoVenta::esCuentaCorriente($medio)) {
+            return response()->json(['message' => 'El medio de pago no puede ser cuenta corriente.'], 422);
+        }
 
         Cliente::findOrFail($id);
 
@@ -110,16 +123,13 @@ class ClienteMobileController extends Controller
             'usuario_id'   => $request->user()->id,
             'operacion_id' => 0,
             'entrega'      => $request->monto,
+            'tipoVenta_id' => $medio,
             'deuda'        => 0,
             'cerrado'      => 0,
             'cierreCaja'   => 0,
         ]);
 
-        $saldo = (int) round(
-            CuentaCorriente::where('cliente_id', $id)->where('cerrado', 0)
-                ->selectRaw('SUM(deuda) - SUM(entrega) as saldo')
-                ->value('saldo') ?? 0
-        );
+        $saldo = SaldoCuentaCorriente::saldo($id);
 
         return response()->json([
             'message' => 'Pago registrado.',

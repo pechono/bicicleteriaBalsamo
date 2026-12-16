@@ -61,6 +61,14 @@ class TerminarVentaProceso extends Component
    public function mount($nro_ingreso)
     {
         $this->nroI = $nro_ingreso;
+
+        // Si ya se entregó, no se deja cargar nada: se vuelve al listado con el aviso.
+        if (NroIngreso::whereKey($nro_ingreso)->value('estado') === 'Entregado') {
+            session()->flash('error', "La bici del ingreso #{$nro_ingreso} ya fue entregada y cobrada.");
+            $this->redirectRoute('service.egresoBici');
+            return;
+        }
+
         $clientes = Cliente::select('clientes.id', 'clientes.apellido', 'clientes.nombre', 'clientes.dni')
             ->join('bicis', 'bicis.cliente_id', '=', 'clientes.id')
             ->join('ingreso_bicis', 'ingreso_bicis.bici_id', '=', 'bicis.id')
@@ -175,7 +183,7 @@ class TerminarVentaProceso extends Component
     public $msj;
     public $descArt=0;
     public $cantidadArt;
-    public $esMdO = false;   // el ítem que se agrega/edita es mano de obra (categoría 1)
+    public $esMdO = false;   // el ítem es el artículo 1 "Mano de Obra" (precio a definir)
     public $precioMdO;       // precio a cobrar por esa mano de obra
     public $proveedor_id;
     public $stock;
@@ -195,7 +203,7 @@ class TerminarVentaProceso extends Component
         ->where('articulos.activo', $this->active)
         ->find($id);
 
-        $this->esMdO = Articulo::where('id', $id)->value('categoria_id') == 1;
+        $this->esMdO = Articulo::esManoDeObra($id);
         $this->precioMdO = $this->articulosMuestra->precioF;
         if ($this->esMdO) { $this->cantidadArt = 1; }
 
@@ -213,7 +221,7 @@ class TerminarVentaProceso extends Component
         $update=Car::where('user_id', auth()->user()->id)->where('articulo_id','=',$id)->first();
         $this->cantidadArt=$update->cantidad;
 
-        $this->esMdO = Articulo::where('id', $id)->value('categoria_id') == 1;
+        $this->esMdO = Articulo::esManoDeObra($id);
         $this->precioMdO = $update->precio ?? $this->articulosMuestra->precioF;
         if ($this->esMdO) { $this->cantidadArt = 1; }
 

@@ -12,7 +12,12 @@ class ReportVentaController extends Controller
 {
     public function pasar($operacion, $volver)
     {
-    return view('venta.reporte',compact('operacion','volver'));
+        // "volver" es el nombre de la pantalla a la que regresa; si no existe, a Venta Express.
+        if (!\Illuminate\Support\Facades\Route::has($volver)) {
+            $volver = 'venta.ventaExpress';
+        }
+
+        return view('venta.reporte', compact('operacion', 'volver'));
     }
 
     public function enviarWhatsApp($operacion, $volver)

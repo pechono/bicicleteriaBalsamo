@@ -276,21 +276,23 @@ class OfertaCreate extends Component
             'precio'=>'required|numeric',
             'oferta'=>'required|min:3'
         ]);
-        Ofertas::create([
-            'precio'=>$this->precio,
-            'detalles'=>'Oferta '.$this->detalles,
+        // Todo junto, con los registros recién creados (no "el último"): si algo falla no queda una oferta a medias.
+        DB::transaction(function () {
+            $ultima = Ofertas::create([
+                'precio'=>$this->precio,
+                'detalles'=>'Oferta '.$this->detalles,
 
-            'oferta'=>$this->oferta,
-            'fecha'=>$this->tiempo
-        ]);
-         $ultima = Ofertas::latest()->first();
-        $this->oferta_id=$ultima->id;
+                'oferta'=>$this->oferta,
+                'fecha'=>$this->tiempo
+            ]);
+            $this->oferta_id=$ultima->id;
 
-        $this->crearOfertaArticulos($ultima->id);
-        $this->crearArticulo($ultima->id);
-        $this->crearStock($ultima->id);
+            $this->crearOfertaArticulos($ultima->id);
+            $articulo = $this->crearArticulo($ultima->id);
+            $this->crearStock($ultima->id, $articulo);
 
-        OfertaArt::truncate();
+            OfertaArt::query()->delete();
+        });
 
         $this->confirmacion=true;
 
@@ -333,10 +335,11 @@ class OfertaCreate extends Component
         foreach ($Articulos as $a) {
             $articulosOF .= $a->articulo . ' - ';
         }
-            Articulo::create([
+            return Articulo::create([
                 'articulo'=>  $oferta->oferta,
                 'codigo'=> 'OFT ' .$this->oferta_id,
-                'categoria_id'=> 7,
+                // La categoría "Oferta" se busca por nombre: su número cambia según la base.
+                'categoria_id'=> \App\Models\Categoria::firstOrCreate(['categoria' => 'Oferta'])->id,
                 'presentacion'=>$articulosOF,
                 'unidad_id'=>1,
                 'descuento'=> 0,
@@ -351,10 +354,9 @@ class OfertaCreate extends Component
 
     }
 
-    public function crearStock($ofertaid){
+    public function crearStock($ofertaid, Articulo $Artultimo){
     $stockOferta=OfertaArticulos::where('oferta_articulos.oferta_id', $ofertaid)->first();
 
-        $Artultimo=Articulo::latest()->first();
         Stock::create([
             'articulo_id'=>$Artultimo->id,
             'stockMinimo'=>0,

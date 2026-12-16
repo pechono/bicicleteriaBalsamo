@@ -33,28 +33,25 @@ class ConfirmarPedido extends Component
     public function guardarPedido()
     {
         $this->validate();
-        $pedidoCars=PedidoCar::all();
-
-
-        try {
-            // Verificamos si hay algún pedido
-            $p = Pedido::latest()->first();
-            if ($p) {
-                $this->operacion = $p->pedido + 1;
-            } else {
-                $this->operacion = 1;
+        if (PedidoCar::count() === 0) {
+            $this->addError('proveedor_id', 'El pedido no tiene artículos.');
+            return;
+        }
+        // Número de pedido y renglones en una sola transacción; el carrito se vacía al grabar,
+        // así recargar la página no manda el mismo pedido dos veces.
+        $this->operacion = \Illuminate\Support\Facades\DB::transaction(function () {
+            $nro = (int) Pedido::lockForUpdate()->max('pedido') + 1;
+            foreach (PedidoCar::lockForUpdate()->get() as $car) {
+                Pedido::create([
+                    'articulo_id'=>$car->articulo_id,
+                    'cantidad'=>$car->cantidad,
+                    'proveedor_id'=>$this->proveedor_id,
+                    'pedido'=>$nro
+                ]);
             }
-        } catch (ModelNotFoundException $e) {
-            $this->operacion = 1;
-        }
-        foreach ($pedidoCars as $car) {
-            Pedido::create([
-                'articulo_id'=>$car->articulo_id,
-                'cantidad'=>$car->cantidad,
-                'proveedor_id'=>$this->proveedor_id,
-                'pedido'=>$this->operacion
-            ]);
-        }
+            PedidoCar::query()->delete();
+            return $nro;
+        });
        $this->modal=true;
 
     }

@@ -277,10 +277,11 @@
                             Imprimir Comprobante
                         </a>
                     @endif
-                    @if (!$detalles)
-                        <button wire:click='cancelarCuenta({{ $operacion }})' class="bg-yellow-500 hover:bg-yellow-700 text-white font-bold py-2 px-4 rounded">
-                            Cancelar Cuenta
-                        </button>
+                    {{-- Una venta a cuenta corriente sin cobrar se cobra en Pago Cuenta Corriente (con su medio de pago). --}}
+                    @if ($operacion && (int) $venta === 0 && \App\Models\TipoVenta::esCuentaCorriente($tipoId))
+                        <a href="{{ route('venta.listCuentaCorriente') }}" class="inline-block bg-yellow-500 hover:bg-yellow-700 text-white font-bold py-2 px-4 rounded">
+                            Cobrar en Pago Cuenta Corriente
+                        </a>
                     @endif
                 </div>
                 <button wire:click="$set('verOperacion', false)" class="bg-gray-500 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded">
