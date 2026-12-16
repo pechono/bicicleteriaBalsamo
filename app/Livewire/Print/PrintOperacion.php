@@ -54,7 +54,7 @@ class PrintOperacion extends Component
                 
             case 'rango':
                 if ($valor1 && $valor2) {
-                    $query->whereBetween('operacions.created_at', [$valor1, $valor2]);
+                    $query->whereDate('operacions.created_at', '>=', $valor1)->whereDate('operacions.created_at', '<=', $valor2 ?: $valor1); // incluye el último día
                     $this->titulo = 'REPORTE DE VENTAS POR RANGO DE FECHAS';
                     $this->subtitulo = 'Desde: ' . Carbon::parse($valor1)->format('d/m/Y') . ' Hasta: ' . Carbon::parse($valor2)->format('d/m/Y');
                 }

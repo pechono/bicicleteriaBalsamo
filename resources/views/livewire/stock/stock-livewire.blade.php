@@ -310,6 +310,19 @@
                         <x-input-error for="stock" class="mt-1"/>
                     </div>
                 </div>
+                <div>
+                    <label class="text-xs font-semibold text-gray-600 uppercase tracking-wide">Motivo del cambio de stock</label>
+                    <x-input type="text" wire:model="motivoAjuste" class="mt-1 block w-full text-sm" placeholder="Solo si cambiás el stock: conteo, rotura, error de carga…"/>
+                    <x-input-error for="motivoAjuste" class="mt-1"/>
+                </div>
+                @if (!empty($ajustes))
+                    <div class="text-xs text-gray-500">
+                        <div class="font-semibold uppercase tracking-wide">Últimos cambios de stock</div>
+                        @foreach ($ajustes as $linea)
+                            <div>{{ $linea }}</div>
+                        @endforeach
+                    </div>
+                @endif
             </div>
         </x-slot>
         <x-slot name="footer">

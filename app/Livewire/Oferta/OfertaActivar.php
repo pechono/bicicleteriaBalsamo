@@ -14,6 +14,7 @@ class OfertaActivar extends Component
 {
     public function render()
     {
+        \App\Services\OfertaStock::vencerVencidas();
         $this->mostrarOferta();
         return view('livewire.oferta.oferta-activar');
     }
@@ -64,6 +65,11 @@ class OfertaActivar extends Component
 
 
     public function actualizarOferta($ofertaId){
+        $this->validate(['articuloConMenorStock' => 'required|integer|min:1']);
+        if ($this->ofertaPublicada($ofertaId)) {
+            $this->mensajeUpdate = 'La oferta ya está publicada: para cambiar la cantidad, terminala y volvé a publicarla.';
+            return;
+        }
         $articulos=OfertaArticulos::where('oferta_articulos.oferta_id', $ofertaId)->get();
         foreach($articulos as $art){
 
@@ -84,33 +90,15 @@ class OfertaActivar extends Component
     }
 
     public function publicarOferta($ofertaId){
-        $activo = Articulo::join('ofertas', 'ofertas.articulo_id', '=', 'articulos.id') ->where('ofertas.id', $ofertaId)
-        ->select('articulos.id', 'articulos.activo')
-        ->first();
-
-        if ($activo) {
-            Articulo::where('id', $activo->id)->update([
-                'activo' => 1
-            ]);
-
-            $stockQuidato = OfertaArticulos::where('oferta_id', $ofertaId)->first();
-
-            $s=stock::where('articulo_id',$activo->id)->first();
-            $s->update(['stock'=>$stockQuidato->cantidad]);
-
-            $artOfs=OfertaArticulos::first('oferta_id',$ofertaId)->get();
-            foreach($artOfs as $artOf){
-                $stock=stock::where('articulo_id',$artOf->articulo)->first();
-                $update=stock::where('articulo_id',$artOf->articulo)->first();
-                $update->update(['stock'=>$stock->stock-$stockQuidato->cantidad]);
-            }
-
+        try {
+            \App\Services\OfertaStock::publicar((int) $ofertaId);
+        } catch (\RuntimeException $e) {
+            $this->dispatch('notify', $e->getMessage(), 'error');
+        }
+        $this->ofertaModFun($ofertaId);
+        $this->desplegar=false;
     }
-    $this->ofertaModFun($ofertaId);
-    $this->desplegar=false;
 
-    }
-    
     public function terminarOfQueryFun($ofertaId){
         try {
             $this->terminarOfQuery = Articulo::select('articulos.id', 'articulos.articulo', 'articulos.presentacion', 'articulos.precioF',
@@ -194,28 +182,8 @@ class OfertaActivar extends Component
         $this->terminarOfQueryFun($ofertaId);
         $this->OfertasQuery($ofertaId);
 
-        $activo = Articulo::join('ofertas', 'ofertas.articulo_id', '=', 'articulos.id') ->where('ofertas.id', $ofertaId)
-        ->select('articulos.id', 'articulos.activo')
-        ->first();
-
-        if ($activo) {
-            Articulo::where('id', $activo->id)->update([
-                'activo' => 0
-            ]);
-            $recuperarStock=Stock::where('articulo_id',$activo->id)->first();
-            Stock::where('articulo_id',$activo->id)->update([
-                'stock'=>0
-            ]);
-           $artOfs=OfertaArticulos::first('oferta_id',$ofertaId)->get();
-           foreach($artOfs as $artOf){
-                    $stock=stock::where('articulo_id',$artOf->articulo)->first();
-                    $update=stock::where('articulo_id',$artOf->articulo)->first();
-                    $update->update([
-                        'stock'=>$recuperarStock->stock+$stock->stock
-                    ]);
-           }
-
-        }
+        // Devuelve a los componentes de ESTA oferta lo que no se vendió.
+        \App\Services\OfertaStock::terminar((int) $ofertaId);
     $this->terminarOf=false;
 
     }

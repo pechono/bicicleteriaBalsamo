@@ -31,14 +31,14 @@ class GestionUser extends Component
     protected $rules = [
         'nombre' => 'required|string|max:255',
         'email' => 'required|email|unique:users,email',
-        'password' => 'required|min:6|confirmed',
+        'password' => 'required|min:8|confirmed',
         'tipoUser' => 'required|in:1,2,3',
     ];
 
     protected $editRules = [
         'nombre' => 'required|string|max:255',
         'email' => 'required|email|unique:users,email,',
-        'password' => 'nullable|min:6|confirmed',
+        'password' => 'nullable|min:8|confirmed',
         'tipoUser' => 'required|in:1,2,3',
     ];
 
@@ -48,7 +48,7 @@ class GestionUser extends Component
         'email.email' => 'Ingrese un email válido',
         'email.unique' => 'Este email ya está registrado',
         'password.required' => 'La contraseña es obligatoria',
-        'password.min' => 'La contraseña debe tener al menos 6 caracteres',
+        'password.min' => 'La contraseña debe tener al menos 8 caracteres',
         'password.confirmed' => 'Las contraseñas no coinciden',
         'tipoUser.required' => 'Seleccione un tipo de usuario',
     ];
@@ -120,7 +120,7 @@ class GestionUser extends Component
         ];
         
         if (!empty($this->password)) {
-            $rules['password'] = 'required|min:6|confirmed';
+            $rules['password'] = 'required|min:8|confirmed';
         }
         
         $this->validate($rules);
@@ -163,6 +163,10 @@ class GestionUser extends Component
         if ($user && $user->id !== auth()->id()) {
             $user->is_active = !$user->is_active;
             $user->save();
+            if (!$user->is_active) {
+                // También se corta la app del celular: sus accesos dejan de valer.
+                $user->tokens()->delete();
+            }
             
             $estado = $user->is_active ? 'activado' : 'desactivado';
             session()->flash('message', "Usuario {$estado} exitosamente");

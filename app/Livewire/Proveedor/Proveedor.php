@@ -38,9 +38,18 @@ class Proveedor extends Component
 
     public $nombre, $abreviatura, $telefono, $rubro, $direccion, $localidad, $mail, $idPro;
     public $iva_incluido = false;
+    /** Las mismas reglas al crear y al editar; la abreviatura no se puede repetir (antes daba error 500). */
+    private function validarProveedor(?int $id = null): void
+    {
+        $this->validate(array_merge($this->rules, [
+            'abreviatura' => ['required', 'string', 'min:2', 'max:10',
+                \Illuminate\Validation\Rule::unique('proveedors', 'abreviatura')->ignore($id)],
+        ]), ['abreviatura.unique' => 'Ya hay un proveedor con esa abreviatura.']);
+    }
+
     public function saveProveedor()
     {
-        $this->validate();
+        $this->validarProveedor();
         ModelsProveedor::create([
             'nombre'       => $this->nombre,
             'telefono'     => $this->telefono,
@@ -74,7 +83,8 @@ class Proveedor extends Component
     }
 
     public function editSave(){
-        $proveedorModal=ModelsProveedor::find($this->idPro);
+        $this->validarProveedor((int) $this->idPro);
+        $proveedorModal=ModelsProveedor::findOrFail($this->idPro);
         $proveedorModal->update([
             'nombre'       => $this->nombre,
             'abreviatura'  => $this->abreviatura,

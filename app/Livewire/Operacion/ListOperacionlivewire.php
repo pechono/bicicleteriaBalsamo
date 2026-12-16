@@ -89,7 +89,8 @@ class ListOperacionlivewire extends Component
                     $query->whereDate('operacions.created_at', $this->datos['valor1']);
                     break;
                 case 'rango':
-                    $query->whereBetween('operacions.created_at', [$this->datos['valor1'], $this->datos['valor2']]);
+                    $query->whereDate('operacions.created_at', '>=', $this->datos['valor1'])
+                          ->whereDate('operacions.created_at', '<=', $this->datos['valor2'] ?: $this->datos['valor1']); // incluye el último día
                     break;
                 case 'mes':
                     if ($this->datos['valor2']) {

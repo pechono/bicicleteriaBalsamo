@@ -23,6 +23,12 @@ use App\Services\RegistroVenta;
 
 class VentaCart extends Component
 {
+    /** Al abrir la pantalla de venta, las ofertas vencidas dejan de venderse y devuelven su stock. */
+    public function mount(): void
+    {
+        \App\Services\OfertaStock::vencerVencidas();
+    }
+
     use WithPagination;
     use PagoDividido;
 

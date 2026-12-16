@@ -354,26 +354,16 @@ class OfertaCreate extends Component
 
     }
 
+    // La oferta se crea "planeada": su stock arranca en 0 y los componentes no se tocan.
+    // Al publicarla se pasan las unidades (App\Services\OfertaStock).
     public function crearStock($ofertaid, Articulo $Artultimo){
-    $stockOferta=OfertaArticulos::where('oferta_articulos.oferta_id', $ofertaid)->first();
-
         Stock::create([
             'articulo_id'=>$Artultimo->id,
             'stockMinimo'=>0,
-            'stock'=>$stockOferta->cantidad,
+            'stock'=>0,
             'proveedor_id'=>1
         ]);
-        $ofertaarticulo_id = Ofertas::where('id', $ofertaid)->first();
-        $ofertaarticulo_id->update(['articulo_id' => $Artultimo->id]);
-
-        $articulosOferta = OfertaArticulos::where('oferta_id', $ofertaid)->get();
-        foreach ($articulosOferta as $articuloOferta) {
-            $stockAtualizar = Stock::where('articulo_id', $articuloOferta->articulo)->first();
-            if ($stockAtualizar) {
-                $nuevoStock = $stockAtualizar->stock - $articuloOferta->cantidad;
-                $stockAtualizar->update(['stock' => $nuevoStock]);
-            }
-        }
+        Ofertas::whereKey($ofertaid)->update(['articulo_id' => $Artultimo->id]);
     }
     public function Ofeta($id){
         $stock=Stock::where('articulo_id',$id)->first();

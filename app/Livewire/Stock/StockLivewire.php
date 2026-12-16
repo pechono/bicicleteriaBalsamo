@@ -102,6 +102,10 @@ class StockLivewire extends Component
     }
     public $idArt, $codigo, $articulo, $presentacion, $unidad_id, $descuento, $unidadVenta,
             $precioF, $precioI, $caducidad, $detalles, $suelto, $porcentaje, $proveedor_id, $stock, $stockMinimo;
+    /** Motivo obligatorio cuando se cambia el stock a mano. */
+    public $motivoAjuste = '';
+    /** Últimos cambios de stock a mano del artículo que se edita. */
+    public $ajustes = [];
 
     public $editCategoriaId; // categoría del modal de editar (separada del filtro $categoria_id)
 
@@ -130,13 +134,19 @@ class StockLivewire extends Component
             $this->stockMinimo=$edit->stockMinimo;
             $this->stock=$edit->stock;
             $this->proveedor_id=$edit->proveedor_id;
+            $this->motivoAjuste = '';
+            $this->resetErrorBag();
+            $this->ajustes = \App\Models\StockAjuste::with('usuario')->where('articulo_id', $edit->id)->latest('id')->take(5)->get()
+                ->map(fn ($a) => $a->created_at->format('d/m/Y H:i') . ' · ' . ($a->usuario->name ?? '—') . ': '
+                    . rtrim(rtrim(number_format($a->anterior, 2, ',', ''), '0'), ',') . ' → '
+                    . rtrim(rtrim(number_format($a->nuevo, 2, ',', ''), '0'), ',') . ' (' . $a->motivo . ')')->all();
             $this->confirmingArticuloEdit=true;
 
     }
     protected $rules=[
         'articulo'=>'required|string|min:2',
-        'stock'=>'required|numeric',
-        'stockMinimo'=>'required|numeric',
+        'stock'=>'required|numeric|min:0',
+        'stockMinimo'=>'required|numeric|min:0',
         'proveedor_id'=>'required|numeric',
         'editCategoriaId'=>'required|exists:categorias,id',
         'precioI'=>'required|numeric|min:0',
@@ -166,11 +176,20 @@ class StockLivewire extends Component
      {
          $this->soloAdmin();
          $this->validate();
+         // Cambiar el stock a mano pide motivo y queda registrado (quién, cuándo, de cuánto a cuánto).
+         $anterior = Stock::where('articulo_id', $id)->value('stock');
+         if ((float) $anterior !== (float) $this->stock) {
+             $this->validate(['motivoAjuste' => 'required|string|min:3|max:255'],
+                 ['motivoAjuste.required' => 'Poné el motivo del cambio de stock (ej: conteo, rotura, error de carga).']);
+         }
          Stock::where('articulo_id',$id)->update([
                 'stock' => $this->stock,
                 'stockMinimo' => $this->stockMinimo,
                 'proveedor_id' => $this->proveedor_id
             ]);
+
+         \App\Models\StockAjuste::registrar((int) $id, $anterior, $this->stock, (string) $this->motivoAjuste);
+         $this->motivoAjuste = '';
 
          $art = Articulo::find($id);
          $precioCambio = $art && ((int) $art->precioI !== (int) $this->precioI || (int) $art->precioF !== (int) $this->precioF);
@@ -277,6 +296,7 @@ class StockLivewire extends Component
              'precioF' => $this->precioF,
              'activo'  => 1,
          ]);
+         \App\Models\StockAjuste::registrar((int) $this->articuloId, Stock::where('articulo_id', $this->articuloId)->value('stock') ?? 0, $this->stock, 'Activación del artículo');
          Stock::where('articulo_id', $this->articuloId)->update([
              'stock'       => $this->stock,
              'stockMinimo' => $this->stockMinimo,

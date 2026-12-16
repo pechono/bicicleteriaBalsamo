@@ -51,6 +51,12 @@ class CambiarPrecio extends Component
         'articulos.suelto', 'articulos.activo','stocks.stock','stocks.stockMinimo')
         ->join('categorias', 'categorias.id', '=', 'articulos.categoria_id')->join('unidads', 'unidads.id', '=', 'articulos.unidad_id')->join('stocks', 'stocks.articulo_id','=','articulos.id')
         ->find($id);
+
+        // El formulario arranca con los precios de ESTE artículo, no con los del anterior.
+        $this->precioI = $this->art?->precioI;
+        $this->precioF = $this->art?->precioF;
+        $this->porcentaje = null;
+        $this->resetErrorBag();
     }
     public $precioF, $precioI, $porcentaje;
 

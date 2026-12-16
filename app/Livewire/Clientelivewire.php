@@ -67,10 +67,19 @@ class Clientelivewire extends Component
         $this->confirmingClienteDeletion=$id;
     }
 
+    /**
+     * "Eliminar" desactiva: borrar al cliente hacía desaparecer sus ventas, deudas y bicis
+     * de los listados. Desactivado no aparece para vender, pero conserva su historial.
+     */
     public function deleteCliente(Cliente $cliente)
     {
-        $cliente->delete();
+        $cliente->update(['activo' => 0]);
         $this->confirmingClienteDeletion=false;
+    }
+
+    public function reactivarCliente(Cliente $cliente)
+    {
+        $cliente->update(['activo' => 1]);
     }
     /* ----------------------Fin Eliminar Cliente----------------------- */
 

@@ -16,16 +16,16 @@ class ChangePassword extends Component
     public $showForm = false;
     
     protected $rules = [
-        'current_password' => 'required|string|min:6',
-        'new_password' => 'required|string|min:6|confirmed',
-        'new_password_confirmation' => 'required|string|min:6',
+        'current_password' => 'required|string', // la clave actual puede ser vieja y corta
+        'new_password' => 'required|string|min:8|confirmed',
+        'new_password_confirmation' => 'required|string|min:8',
     ];
     
     protected $messages = [
         'current_password.required' => 'La contraseña actual es obligatoria',
         'current_password.min' => 'La contraseña debe tener al menos 6 caracteres',
         'new_password.required' => 'La nueva contraseña es obligatoria',
-        'new_password.min' => 'La nueva contraseña debe tener al menos 6 caracteres',
+        'new_password.min' => 'La nueva contraseña debe tener al menos 8 caracteres',
         'new_password.confirmed' => 'Las contraseñas no coinciden',
     ];
     
