@@ -37,7 +37,8 @@ trait CobraCuentaCorriente
             ->where('ventas.precioF', 0)
             ->select('operacions.id', 'operacions.venta', 'operacions.created_at', 'ventas.id as venta_id',
                 'ventas.articulo_id', 'ventas.cantidad', 'ventas.descuento', 'clientes.apellido', 'clientes.nombre',
-                'users.name', 'articulos.articulo', 'articulos.precioI', 'articulos.precioF', 'articulos.presentacion',
+                'users.name', 'articulos.articulo', 'articulos.precioI',
+                DB::raw('COALESCE(ventas.precio_pactado, articulos.precioF) as precioF'), 'articulos.presentacion',
                 'articulos.unidadVenta', 'unidads.unidad')
             ->orderByDesc('operacions.id')
             ->get();

@@ -8,6 +8,7 @@ use App\Models\Operacion;
 use App\Models\TipoVenta;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class ReportVentaO extends Component
 {
@@ -29,7 +30,7 @@ class ReportVentaO extends Component
         ->select('operacions.id','operacions.venta','clientes.apellido','clientes.nombre',
         'users.name','operacions.created_at AS Fecha', 'tipo_ventas.tipoVenta','ventas.articulo_id',
         'articulos.articulo', 'ventas.precioF','ventas.cantidad', 'articulos.presentacion','unidads.unidad','ventas.descuento',
-        'articulos.precioF as precioActual')
+        DB::raw('COALESCE(ventas.precio_pactado, articulos.precioF) as precioActual'))
         ->where('operacions.id',$operacion)->get();
 
         $datos=Operacion::join('ventas','ventas.operacion','=','operacions.id')

@@ -25,7 +25,7 @@ class RetiroController extends Controller
 
         // Total del servicio (monto del egreso) para ese ingreso.
         $monto = DB::table('egreso_bicis as e')
-            ->join('ingreso_bicis as i', 'i.bici_id', '=', 'e.ingreso_bici_id')
+            ->join('ingreso_bicis as i', 'i.id', '=', 'e.ingreso_bici_id')
             ->join('nro_egresos as ne', 'ne.id', '=', 'e.nro_egreso')
             ->where('i.nro_ingreso', $nro)
             ->value('ne.monto');

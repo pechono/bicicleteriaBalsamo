@@ -1,154 +1,139 @@
+@php $pesos = fn ($n) => '$' . number_format($n, 0, ',', '.'); @endphp
+<div class="bg-white rounded-lg shadow-xl p-4 sm:p-6">
 
-<div class="bg-white dark:bg-gray-800 overflow-hidden shadow-xl sm:rounded-lg ">
-    <div class="bg-white dark:bg-gray-800 overflow-hidden shadow-xl sm:rounded-lg ">
-        <div class="w-full p-2 sm:px-5 bg-white dark:bg-gray-800 dark:bg-gradient-to-bl dark:from-gray-700/50 dark:via-transparent border-b border-gray-200 dark:border-gray-700">
-                <div class="flex">Informe de Venta</div>
-                <div class="flex mt-5">
-                    <div x-data="{ visibleDiv: null }">
-                        <button wire:click='cancelarD()' @click="visibleDiv = (visibleDiv === 'div1') ? null : 'div1'" class="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded">Dia</button>
-                        <button wire:click='cancelarDE()' @click="visibleDiv = (visibleDiv === 'div2') ? null : 'div2'" class="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded">Entre Dias</button>
-                        <button wire:click='cancelarM()' @click="visibleDiv = (visibleDiv === 'div3') ? null : 'div3'" class="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded">Meses</button>
-                        <button wire:click='cancelarA()' @click="visibleDiv = (visibleDiv === 'div4') ? null : 'div4'" class="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded">Año</button>
-                        <button wire:click='cancelarA()' @click="visibleDiv = (visibleDiv === 'div4') ? null : 'div4'" class="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded">Año</button>
+    {{-- Encabezado y filtros --}}
+    <div class="flex flex-wrap items-end justify-between gap-4">
+        <div>
+            <div class="text-sm text-gray-500">Ventas</div>
+            <div class="text-2xl font-semibold">{{ $this->titulo() }}</div>
+        </div>
 
-                        <div x-show="visibleDiv === 'div1'" class="miDiv class="flex flex-col">
-
-                                <div><label for="diaE">Elegir Dia</label></div>
-                                <div><input id="diaE" type="date" wire:model.live='Dia' class=" rounded-lg"></div>
-
-                        </div>
-                        <div x-show="visibleDiv === 'div2'" class="miDiv flex flex-row items-center justify-between ">
-                            <div class="flex-1 mr-4">
-                                <label for="diaE1" class="block text-gray-700">Elegir Día 1</label>
-                                <input id="diaE1" type="date" wire:model.live='fechaI' class="w-full rounded-lg mt-1">
-                            </div>
-                            <div class="flex-1 mr-4">
-                                <label for="diaE2" class="block text-gray-700">Elegir Día 2</label>
-                                <input id="diaE2" type="date" wire:model.live='fechaF' class="w-full rounded-lg mt-1">
-                            </div>
-
-                        </div>
-
-                        <div x-show="visibleDiv === 'div3'" class="miDiv flex-col space-y-4">
-                            <div class="flex-1 mr-4">
-                                <label for="mes">Seleccionar mes:</label>
-                                <select wire:model.live="mes" id="mes" name="mes" class="rounded-lg">
-                                    <option value="">Seleccionar</option>
-                                    @foreach($meses as $numeroMes => $nombreMes)
-                                        <option value="{{ $numeroMes }}">{{ $nombreMes }}</option>
-                                    @endforeach
-                                </select>
-                            </div>
-                        </div>
-                        <div x-show="visibleDiv === 'div4'" class="miDiv flex-col space-y-4">
-                            <div class="flex-1 mr-4">
-                                <label for="mes">Seleccionar Año:</label>
-                                <select wire:model.live="anio" id="mes" name="anio" class="rounded-lg">
-                                    <option value="">Seleccionar</option>
-                                    @foreach($aniosUnicos as $aniosUnico)
-                                        <option value="{{ $aniosUnico }}">{{ $aniosUnico }}</option>
-                                    @endforeach
-                                </select>
-                            </div>
-                        </div>
-                    </div>
-                    <script>
-                        // JavaScript
-                        function ocultarDivsAnteriores(visibleDiv) {
-                            var divs = document.querySelectorAll('.miDiv');
-                            divs.forEach(function(div) {
-                                if (div.id !== visibleDiv) {
-                                    div.style.display = 'none';
-                                }
-                            });
-                        }
-                    </script>
-                </div>
-
-            <div class="mt-4 text-2xl flex justify-between shadow-inner">
-                <div>{{ $msj }}</div>
+        <div class="flex flex-wrap items-end gap-2">
+            <div class="flex rounded-md border overflow-hidden text-sm">
+                <button wire:click="$set('modo','dia')" class="px-3 py-2 {{ $modo === 'dia' ? 'bg-blue-600 text-white' : 'bg-white' }}">Día</button>
+                <button wire:click="$set('modo','rango')" class="px-3 py-2 border-l {{ $modo === 'rango' ? 'bg-blue-600 text-white' : 'bg-white' }}">Entre fechas</button>
+                <button wire:click="$set('modo','mes')" class="px-3 py-2 border-l {{ $modo === 'mes' ? 'bg-blue-600 text-white' : 'bg-white' }}">Mes</button>
             </div>
-            <div class="mt-3w-full mt-4">
-                <table class="table-auto w-full border-collapse border">
-                    <tbody>
-                        @php
-                         $totalVenta=0;
-                        @endphp
-                        @foreach ($operacions as $operacion)
-                            @php
-                                $totalVenta+=$operacion->venta;
-                            @endphp
-                            @if ($loop->first || $operacion->id != $o)
-                                <tr class="mt-4">
-                                    <td class="rounder border-l  border-r border-b border-white px-4 py-2 bg-slate-300" colspan="2">
-                                        <div class=" content-between">
-                                            <div>Operacion: {{ $operacion->id }}</div>
-                                            <div>Fecha: {{ $operacion->created_at }} </div>
-                                        </div>
-                                    </td>
-                                    <td class="rounder border-l  border-r border-b border-white px-4 py-2 bg-slate-300" colspan="2">Usuario: {{ $operacion->name }}  </td>
-                                    <td class="rounder border-l  border-r border-b border-white px-4 py-2 bg-slate-300" colspan="2">Usuario: Cliente: {{ $operacion->apellido }}, {{ $operacion->nombre }}</td>
 
-                                    <td class="rounder border-l  border-r border-b  border-white px-4 py-2 bg-slate-300" colspan="1">{{ $operacion->medio }}</td>
-
-                                    <td class="rounder border-l  border-r border-b  border-white px-4 py-2 bg-slate-300" colspan="3"><div>Total {{ $operacion->venta }}</div></td>
-                                </tr>
-                                    <td class="rounder border-l  border-r border-b border-white border-3 px-4 py-2 bg-slate-300">id</td>
-                                    <td class="rounder border-l  border-r border-b border-white border-3 px-4 py-2 bg-slate-300">Articulo</td>
-                                    <td class="rounder border-l  border-r border-b border-white px-4 py-2 bg-slate-300">Categoria</td>
-                                    <td class="rounder border-l  border-r border-b border-white px-4 py-2 bg-slate-300">Presentacion</td>
-                                    <td class="rounder border-l  border-r border-b border-white px-4 py-2 bg-slate-300">Unidad de Venta</td>
-                                    <td class="rounder border-l  border-r border-b border-white px-4 py-2 bg-slate-300">Descuento</td>
-                                    <td class="rounder border-l  border-r border-b border-white px-4 py-2 bg-slate-300">Cantidad</td>
-                                    <td class="rounder border-l  border-r border-b border-white px-4 py-2 bg-slate-300">Precio</td>
-                                    <td class="rounder border-l  border-r border-b border-white px-4 py-2 bg-slate-300">Sub Total</td>
-                                </tr>
-                            @endif
-                            <tr>
-                                <td class="rounder border px-4 py-2">{{ $operacion->articulo_id }}</td>
-                                <td class="rounder border px-4 py-2">{{ $operacion->articulo }}</td>
-                                <td class="rounder border px-4 py-2">{{ $operacion->categoria }}</td>
-                                <td class="rounder border px-4 py-2">{{ $operacion->presentacion }}-{{ $operacion->unidad }}</td>
-                                <td class="rounder border px-4 py-2">{{ $operacion->unidadVenta }}</td>
-                                <td class="rounder border px-4 py-2">{{ $operacion->descuento }}</td>
-                                <td class="rounder border px-4 py-2">{{ $operacion->cantidad }}</td>
-                                <td class="rounder border px-4 py-2">{{ $operacion->precioF }}</td>
-                                <td class="rounder border px-4 py-2">{{ ($operacion->precioF*$operacion->cantidad)-($operacion->precioF*$operacion->cantidad*$operacion->descuento)/100 }}</td>
-
-                            </tr>
-                            @if ($loop->first || $operacion->id != $o)
-                            <tr>
-                                <td class=" h-3"></td>
-                            </tr>
-                            @endif
-                            @php
-                                $o = $operacion->id;
-                            @endphp
-                        @endforeach
-                    </tbody>
-                    <tfoot>
-                        <tr class="mt-4">
-                            <td class="rounder border-l  border-r border-b  border-white px-4 py-2 bg-slate-300" colspan="3">Cliente: {{ $totalVenta}}</td>
-                        </tr>
-                    </tfoot>
-                </table>
-            </div>
-            <div class="mt-2">
-
+            @if ($modo === 'dia')
+                <div class="flex items-center gap-1">
+                    <button wire:click="moverDia(-1)" class="px-3 py-2 rounded-md border bg-white" title="Día anterior">‹</button>
+                    <input type="date" wire:model.live="dia" class="rounded-md border-gray-300 text-sm">
+                    <button wire:click="moverDia(1)" class="px-3 py-2 rounded-md border bg-white" title="Día siguiente">›</button>
+                    <button wire:click="hoy" class="px-3 py-2 rounded-md border bg-white text-sm">Hoy</button>
                 </div>
+            @elseif ($modo === 'rango')
+                <div class="flex items-center gap-1 text-sm">
+                    <input type="date" wire:model.live="desde" class="rounded-md border-gray-300 text-sm">
+                    <span>a</span>
+                    <input type="date" wire:model.live="hasta" class="rounded-md border-gray-300 text-sm">
+                </div>
+            @else
+                <input type="month" wire:model.live="mes" class="rounded-md border-gray-300 text-sm">
+            @endif
+
+            <select wire:model.live="vendedor" class="rounded-md border-gray-300 text-sm">
+                <option value="">Todos los vendedores</option>
+                @foreach ($vendedores as $u)
+                    <option value="{{ $u->id }}">{{ $u->name }}</option>
+                @endforeach
+            </select>
         </div>
     </div>
-<script>
-    function ocultarDiv() {
-        var div = document.querySelector('.diaE');
-        div.classList.add('hidden');
-    }
-</script>
+
+    {{-- Resumen --}}
+    <div class="mt-6 grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div class="rounded-lg border p-4 bg-blue-50">
+            <div class="text-sm text-gray-500">Total vendido</div>
+            <div class="text-2xl font-semibold">{{ $pesos($totalGeneral) }}</div>
+            <div class="text-sm text-gray-500">{{ $ops->count() }} {{ $ops->count() === 1 ? 'venta' : 'ventas' }}</div>
+        </div>
+        @foreach ($porMedio as $medio => $monto)
+            <div class="rounded-lg border p-4">
+                <div class="text-sm text-gray-500">{{ $medio }}</div>
+                <div class="text-xl font-semibold">{{ $pesos($monto) }}</div>
+            </div>
+        @endforeach
+        @if ($pendientes)
+            <div class="rounded-lg border p-4">
+                <div class="text-sm text-gray-500">A cuenta corriente</div>
+                <div class="text-xl font-semibold">{{ $pendientes }} sin cobrar</div>
+            </div>
+        @endif
+    </div>
+
+    {{-- Una línea por venta --}}
+    <div class="mt-6 overflow-x-auto">
+        <table class="w-full text-sm">
+            <thead>
+                <tr class="text-left text-gray-500 border-b">
+                    <th class="py-2 pr-3">{{ $variosDias ? 'Fecha' : 'Hora' }}</th>
+                    <th class="py-2 pr-3">N°</th>
+                    <th class="py-2 pr-3">Cliente</th>
+                    <th class="py-2 pr-3">Artículos</th>
+                    <th class="py-2 pr-3">Vendedor</th>
+                    <th class="py-2 pr-3">Medio de pago</th>
+                    <th class="py-2 text-right">Total</th>
+                </tr>
+            </thead>
+            <tbody>
+                @forelse ($ops as $op)
+                    @php
+                        $renglones = $lineas[$op->id] ?? collect();
+                        $abierta   = in_array($op->id, $abiertas);
+                        $pendiente = $op->tipoVenta?->clave() === 'cuentaCorriente' && (int) $op->venta === 0;
+                    @endphp
+                    <tr wire:key="op-{{ $op->id }}" wire:click="alternar({{ $op->id }})" class="border-b cursor-pointer hover:bg-gray-50">
+                        <td class="py-2 pr-3 whitespace-nowrap">{{ $op->created_at->format($variosDias ? 'd/m H:i' : 'H:i') }}</td>
+                        <td class="py-2 pr-3">{{ $op->id }}</td>
+                        <td class="py-2 pr-3">{{ $op->cliente ? $op->cliente->apellido . ', ' . $op->cliente->nombre : '—' }}</td>
+                        <td class="py-2 pr-3 text-gray-600">
+                            {{ $renglones->map(fn ($l) => rtrim(rtrim(number_format($l->cantidad, 2, ',', ''), '0'), ',') . ' ' . $l->articulo)->implode(', ') }}
+                        </td>
+                        <td class="py-2 pr-3">{{ $op->vendedor }}</td>
+                        <td class="py-2 pr-3">{{ $op->medioPago() }}</td>
+                        <td class="py-2 text-right font-semibold whitespace-nowrap">
+                            @if ($pendiente)
+                                <span class="text-gray-500 font-normal">sin cobrar</span>
+                            @else
+                                {{ $pesos($op->venta) }}
+                            @endif
+                        </td>
+                    </tr>
+                    @if ($abierta)
+                        <tr wire:key="det-{{ $op->id }}" class="bg-gray-50">
+                            <td colspan="7" class="px-4 py-3">
+                                <table class="w-full text-sm">
+                                    <tr class="text-gray-500">
+                                        <td class="pb-1">Artículo</td>
+                                        <td class="pb-1 text-right">Cant.</td>
+                                        <td class="pb-1 text-right">Precio</td>
+                                        <td class="pb-1 text-right">Desc.</td>
+                                        <td class="pb-1 text-right">Subtotal</td>
+                                    </tr>
+                                    @foreach ($renglones as $l)
+                                        <tr>
+                                            <td>{{ $l->articulo }}</td>
+                                            <td class="text-right">{{ rtrim(rtrim(number_format($l->cantidad, 2, ',', ''), '0'), ',') }}</td>
+                                            <td class="text-right">{{ $pesos($l->precioF) }}</td>
+                                            <td class="text-right">{{ $l->descuento ? $l->descuento . '%' : '—' }}</td>
+                                            <td class="text-right">{{ $pesos($l->cantidad * $l->precioF * (1 - ($l->descuento ?? 0) / 100)) }}</td>
+                                        </tr>
+                                    @endforeach
+                                </table>
+                                @if ($op->pagos->isNotEmpty())
+                                    <div class="mt-2 text-gray-600">
+                                        Pagó: {{ $op->pagos->map(fn ($p) => ($p->tipoVenta->tipoVenta ?? '—') . ' ' . $pesos($p->monto))->implode(' + ') }}
+                                    </div>
+                                @endif
+                                <a href="{{ route('comprobante', $op->id) }}" target="_blank" class="inline-block mt-2 text-blue-600 hover:underline" wire:click.stop>Ver comprobante</a>
+                            </td>
+                        </tr>
+                    @endif
+                @empty
+                    <tr><td colspan="7" class="py-6 text-center text-gray-500">No hay ventas en este período.</td></tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
 </div>
-
-
-
-
-
-
-

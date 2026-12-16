@@ -98,13 +98,9 @@ class IngresoMobileController extends Controller
             ]);
 
         // Artículos aplicados (egreso_bicis) – con precios según rol.
-        // ingreso_bici_id puede guardar ingreso_bicis.id (app) o bicis.id (web):
-        // el join acepta ambas convenciones
+        // egreso_bicis.ingreso_bici_id = ingreso_bicis.id (de ESTE ingreso, no de la bici)
         $egresos = EgresoBici::join('articulos', 'articulos.id', '=', 'egreso_bicis.articulo_id')
-            ->join('ingreso_bicis', function ($join) {
-                $join->on('ingreso_bicis.id', '=', 'egreso_bicis.ingreso_bici_id')
-                     ->orOn('ingreso_bicis.bici_id', '=', 'egreso_bicis.ingreso_bici_id');
-            })
+            ->join('ingreso_bicis', 'ingreso_bicis.id', '=', 'egreso_bicis.ingreso_bici_id')
             ->where('ingreso_bicis.nro_ingreso', $id)
             ->select(
                 'egreso_bicis.id', 'articulos.articulo', 'articulos.presentacion',
@@ -172,8 +168,7 @@ class IngresoMobileController extends Controller
 
         $articulo = Articulo::findOrFail($request->articulo_id);
 
-        // La FK exige un id válido de ingreso_bicis (la web guarda bicis.id,
-        // pero eso viola la FK cuando el id no existe; al leer se aceptan ambas)
+        // egreso_bicis.ingreso_bici_id siempre es ingreso_bicis.id
         $ingresoBici = IngresoBici::where('nro_ingreso', $id)->firstOrFail();
 
         $egreso = EgresoBici::create([

@@ -71,6 +71,8 @@ class RegistroVenta
                     'cantidad'    => $i->cantidad,
                     'precioI'     => $esCtaCte ? 0 : $i->precioI,
                     'precioF'     => $esCtaCte ? 0 : $i->precioF,
+                    // Cuenta corriente: la mano de obra conserva el precio acordado; los productos van a precio del día.
+                    'precio_pactado' => $esCtaCte ? self::precioPactado($i) : null,
                     'descuento'   => $i->descuento ?? 0,
                     'operacion'   => $operacion->id,
                 ]);
@@ -107,6 +109,14 @@ class RegistroVenta
 
             return $operacion;
         });
+    }
+
+    /** Precio puesto a mano para la mano de obra (categoría 1); null para el resto. */
+    private static function precioPactado($i): ?int
+    {
+        $manual = $i->precioPactado ?? null;
+
+        return $manual !== null && (int) ($i->categoria_id ?? 0) === 1 ? (int) $manual : null;
     }
 
     public static function validarSegundoPago(int $tipoId, int $total, ?array $segundo): void

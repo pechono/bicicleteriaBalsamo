@@ -543,6 +543,8 @@ class VentaExpress extends Component
                 'articulos.descuento',
                 'articulos.unidadVenta',
                 DB::raw('COALESCE(cars.precio, articulos.precioF) as precioF'),
+                'cars.precio as precioPactado',
+                'articulos.categoria_id',
                 'articulos.precioI',
                 'articulos.caducidad',
                 'articulos.detalles',

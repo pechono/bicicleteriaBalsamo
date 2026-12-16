@@ -3,206 +3,124 @@
 namespace App\Livewire\Venta;
 
 use App\Models\Operacion;
-use Livewire\Component;
-use Illuminate\Support\Facades\DB;
+use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
+use Livewire\Component;
 
+/**
+ * Ventas por período: resumen por medio de pago y una línea por venta;
+ * el detalle de artículos se abre al tocar la venta.
+ */
 class ListVenta extends Component
 {
-    public $msj = 'Venta Diaria';
-    public $activarOps = true;
-    public $ac = 'display:none';
-    public $acd = 'display:none';
-    public $fechaI = '';
-    public $fechaF = '';
-    public $Dia = '';
-    public $mes = '';
-    public $meses;
-    public $anio;
-    public $totalGeneral = 0; // Nuevo: para mostrar total general
+    /** dia | rango | mes */
+    public $modo = 'dia';
+    public $dia;
+    public $desde;
+    public $hasta;
+    public $mes;
+    public $vendedor = '';
+    /** Ids de las ventas abiertas para ver el detalle. */
+    public $abiertas = [];
+    public $totalGeneral = 0;
+
+    public function mount(): void
+    {
+        $this->dia   = today()->toDateString();
+        $this->desde = today()->startOfMonth()->toDateString();
+        $this->hasta = today()->toDateString();
+        $this->mes   = today()->format('Y-m');
+    }
+
+    public function hoy(): void
+    {
+        $this->modo = 'dia';
+        $this->dia  = today()->toDateString();
+    }
+
+    public function moverDia(int $dias): void
+    {
+        $this->modo = 'dia';
+        $this->dia  = Carbon::parse($this->dia ?: today())->addDays($dias)->toDateString();
+    }
+
+    public function alternar($id): void
+    {
+        $id = (int) $id;
+        $this->abiertas = in_array($id, $this->abiertas)
+            ? array_values(array_diff($this->abiertas, [$id]))
+            : [...$this->abiertas, $id];
+    }
+
+    /** [desde, hasta] como fechas, según el modo elegido. */
+    private function periodo(): array
+    {
+        try {
+            return match ($this->modo) {
+                'rango' => [Carbon::parse($this->desde)->startOfDay(), Carbon::parse($this->hasta)->endOfDay()],
+                'mes'   => [Carbon::parse($this->mes . '-01')->startOfMonth(), Carbon::parse($this->mes . '-01')->endOfMonth()],
+                default => [Carbon::parse($this->dia)->startOfDay(), Carbon::parse($this->dia)->endOfDay()],
+            };
+        } catch (\Throwable) {
+            return [today()->startOfDay(), today()->endOfDay()];
+        }
+    }
+
+    public function titulo(): string
+    {
+        [$d, $h] = $this->periodo();
+        return match ($this->modo) {
+            'rango' => 'Del ' . $d->format('d/m/Y') . ' al ' . $h->format('d/m/Y'),
+            'mes'   => ucfirst($d->locale('es')->translatedFormat('F Y')),
+            default => $d->isToday() ? 'Hoy, ' . $d->format('d/m/Y') : ucfirst($d->locale('es')->translatedFormat('l d/m/Y')),
+        };
+    }
 
     public function render()
     {
-        $this->meses = [
-            '01' => 'Enero',
-            '02' => 'Febrero',
-            '03' => 'Marzo',
-            '04' => 'Abril',
-            '05' => 'Mayo',
-            '06' => 'Junio',
-            '07' => 'Julio',
-            '08' => 'Agosto',
-            '09' => 'Septiembre',
-            '10' => 'Octubre',
-            '11' => 'Noviembre',
-            '12' => 'Diciembre',
-        ];
+        [$d, $h] = $this->periodo();
 
-        $operacions = Operacion::join('ventas', 'ventas.operacion', '=', 'operacions.id')
-            ->join('tipo_ventas', 'tipo_ventas.id', '=', 'operacions.tipoVenta_id')
+        $ops = Operacion::with(['tipoVenta', 'pagos.tipoVenta', 'cliente'])
             ->join('users', 'users.id', '=', 'operacions.usuario_id')
-            ->join('clientes', 'clientes.id', '=', 'operacions.cliente_id')
+            ->whereBetween('operacions.created_at', [$d, $h])
+            ->when($this->vendedor, fn ($q) => $q->where('operacions.usuario_id', $this->vendedor))
+            ->orderByDesc('operacions.id')
+            ->get(['operacions.*', 'users.name as vendedor']);
+
+        // Renglones de todas las ventas del período, en una sola consulta.
+        $lineas = DB::table('ventas')
             ->join('articulos', 'articulos.id', '=', 'ventas.articulo_id')
-            ->join('unidads', 'unidads.id', '=', 'articulos.unidad_id')
-            ->join('categorias', 'categorias.id', '=', 'articulos.categoria_id')
-            ->select(
-                'operacions.id',
-                'ventas.articulo_id',
-                'operacions.venta',
-                'clientes.apellido',
-                'clientes.nombre',
-                'users.name',
-                'operacions.created_at AS Fecha',
-                'tipo_ventas.tipoVenta',
-                'articulos.articulo',
-                'ventas.precioF',
-                'ventas.cantidad',
-                'articulos.presentacion',
-                'unidads.unidad',
-                'categorias.categoria',
-                'ventas.descuento',
-                'articulos.unidadVenta',
-                'operacions.created_at',
-                DB::raw('MONTH(operacions.created_at) AS mes'),
-                DB::raw('YEAR(operacions.created_at) AS anio')
-            )
-            ->when($this->Dia, function ($query) {
-                return $query->whereDate('operacions.created_at', $this->Dia);
-            })
-            ->when($this->fechaI, function ($query) {
-                return $query->whereDate('operacions.created_at', '>=', $this->fechaI);
-            })
-            ->when($this->fechaF, function ($query) {
-                return $query->whereDate('operacions.created_at', '<=', $this->fechaF);
-            })
-            ->when($this->mes, function ($query) {
-                return $query->whereMonth('operacions.created_at', $this->mes);
-            })
-            ->when($this->anio, function ($query) {
-                return $query->whereYear('operacions.created_at', $this->anio);
-            })
-            ->orderBy('operacions.id', 'desc')
-            ->get();
+            ->whereIn('ventas.operacion', $ops->pluck('id'))
+            ->select('ventas.operacion', 'articulos.articulo', 'ventas.cantidad', 'ventas.precioF', 'ventas.descuento')
+            ->get()
+            ->groupBy('operacion');
 
-        // Calcular total general
-        $this->totalGeneral = $operacions->unique('id')->sum('venta'); // una vez por operación, no por artículo
-
-        $medios = Operacion::mediosPago($operacions->pluck('id'));
-        $operacions->each(fn ($op) => $op->setAttribute('medio', $medios[$op->id] ?? $op->tipoVenta));
-
-        $aniosUnicos = Operacion::selectRaw('YEAR(created_at) AS anio')
-            ->distinct()
-            ->orderBy('anio', 'desc')
-            ->pluck('anio');
-
-        return view('livewire.venta.list-venta', compact('operacions', 'aniosUnicos'));
-    }
-
-    public function cancelarDE()
-    {
-        $this->Dia = '';
-        $this->anio = '';
-        $this->mes = '';
-        
-        if ($this->fechaI && $this->fechaF) {
-            $this->msj = 'Venta entre los días ' . Carbon::parse($this->fechaI)->format('d/m/Y') . ' - ' . Carbon::parse($this->fechaF)->format('d/m/Y');
-        } else {
-            $this->msj = 'Seleccione un rango de fechas';
+        // Totales por medio de pago (con dos medios, cada parte en el suyo).
+        $porMedio = [];
+        $pendientes = 0;
+        foreach ($ops as $op) {
+            $esCtaCte = $op->tipoVenta?->clave() === 'cuentaCorriente';
+            if ($esCtaCte && (int) $op->venta === 0) {
+                $pendientes++;
+                continue;
+            }
+            foreach ($op->desglosePagos() as $p) {
+                $nombre = $p['tipo']?->tipoVenta ?? 'Sin medio';
+                $porMedio[$nombre] = ($porMedio[$nombre] ?? 0) + $p['monto'];
+            }
         }
-    }
+        arsort($porMedio);
 
-    public function cancelarD()
-    {
-        $this->fechaF = '';
-        $this->fechaI = '';
-        $this->anio = '';
-        $this->mes = '';
-        
-        if ($this->Dia) {
-            $this->msj = 'Venta en el día ' . Carbon::parse($this->Dia)->format('d/m/Y');
-        } else {
-            $this->msj = 'Seleccione un día';
-        }
-    }
+        $this->totalGeneral = (int) $ops->sum('venta');
 
-    public function cancelarM()
-    {
-        $this->fechaF = '';
-        $this->fechaI = '';
-        $this->Dia = '';
-        $this->anio = '';
-        
-        if ($this->mes) {
-            $this->msj = 'Ventas en ' . $this->meses[$this->mes];
-        } else {
-            $this->msj = 'Seleccione un mes';
-        }
-    }
-
-    public function cancelarA()
-    {
-        $this->fechaF = '';
-        $this->fechaI = '';
-        $this->Dia = '';
-        $this->mes = '';
-        
-        if ($this->anio) {
-            $this->msj = 'Ventas en el año ' . $this->anio;
-        } else {
-            $this->msj = 'Seleccione un año';
-        }
-    }
-
-    // Nueva función: Limpiar todos los filtros
-    public function limpiarFiltros()
-    {
-        $this->fechaI = '';
-        $this->fechaF = '';
-        $this->Dia = '';
-        $this->mes = '';
-        $this->anio = '';
-        $this->msj = 'Venta Diaria';
-        $this->dispatch('filtrosLimpiados'); // Evento para la vista
-    }
-
-    // Nueva función: Exportar a PDF (simulada)
-    public function exportarPDF()
-    {
-        if ($this->totalGeneral > 0) {
-            session()->flash('mensaje', 'Preparando exportación a PDF...');
-            // Aquí iría la lógica de exportación
-        } else {
-            session()->flash('error', 'No hay datos para exportar');
-        }
-    }
-
-    // Nueva función: Mostrar resumen rápido
-    public function mostrarResumen()
-    {
-        $this->dispatch('mostrarResumen', [
-            'total' => $this->totalGeneral,
-            'registros' => $this->getCount(),
-            'filtro' => $this->msj
+        return view('livewire.venta.list-venta', [
+            'ops'        => $ops,
+            'lineas'     => $lineas,
+            'porMedio'   => $porMedio,
+            'pendientes' => $pendientes,
+            'vendedores' => User::orderBy('name')->get(['id', 'name']),
+            'variosDias' => $d->toDateString() !== $h->toDateString(),
         ]);
-    }
-
-    private function getCount()
-    {
-        return Operacion::when($this->Dia, function ($query) {
-                return $query->whereDate('created_at', $this->Dia);
-            })
-            ->when($this->fechaI, function ($query) {
-                return $query->whereDate('created_at', '>=', $this->fechaI);
-            })
-            ->when($this->fechaF, function ($query) {
-                return $query->whereDate('created_at', '<=', $this->fechaF);
-            })
-            ->when($this->mes, function ($query) {
-                return $query->whereMonth('created_at', $this->mes);
-            })
-            ->when($this->anio, function ($query) {
-                return $query->whereYear('created_at', $this->anio);
-            })
-            ->count();
     }
 }

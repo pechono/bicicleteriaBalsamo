@@ -108,7 +108,7 @@ public $operacionNro;
 
         // Precio (monto del egreso) + fecha en que quedó listo (created_at del egreso) por nro de ingreso.
         $precios = DB::table('egreso_bicis as e')
-            ->join('ingreso_bicis as i', 'i.bici_id', '=', 'e.ingreso_bici_id')
+            ->join('ingreso_bicis as i', 'i.id', '=', 'e.ingreso_bici_id')
             ->join('nro_egresos as ne', 'ne.id', '=', 'e.nro_egreso')
             ->select('i.nro_ingreso', 'ne.monto', 'ne.created_at as fecha_listo')
             ->distinct()
@@ -332,7 +332,7 @@ public $operacionNro;
             )
             ->join('articulos', 'articulos.id', '=', 'egreso_bicis.articulo_id')
             ->leftJoin('stocks', 'stocks.articulo_id', '=', 'articulos.id')
-            ->join('ingreso_bicis', 'ingreso_bicis.bici_id', '=', 'egreso_bicis.ingreso_bici_id')
+            ->join('ingreso_bicis', 'ingreso_bicis.id', '=', 'egreso_bicis.ingreso_bici_id')
             ->where('ingreso_bicis.nro_ingreso', $nro)
             ->distinct('egreso_bicis.id')  // Distinct por ID de egreso
             ->get();

@@ -85,7 +85,7 @@ class TerminarVentaProceso extends Component
             )
             ->join('articulos', 'articulos.id', '=', 'egreso_bicis.articulo_id')
             ->leftJoin('stocks', 'stocks.articulo_id', '=', 'articulos.id')
-            ->join('ingreso_bicis', 'ingreso_bicis.bici_id', '=', 'egreso_bicis.ingreso_bici_id')
+            ->join('ingreso_bicis', 'ingreso_bicis.id', '=', 'egreso_bicis.ingreso_bici_id')
             ->where('ingreso_bicis.nro_ingreso', $nro_ingreso)
             ->distinct('egreso_bicis.id')  // Distinct por ID de egreso
             ->get();
@@ -343,7 +343,7 @@ class TerminarVentaProceso extends Component
         ->join('unidads', 'unidads.id', '=', 'articulos.unidad_id')
         ->join('stocks', 'stocks.articulo_id', '=', 'articulos.id')
         ->select('articulos.id', 'articulos.articulo', 'categorias.categoria', 'articulos.presentacion', 'unidads.unidad',
-            'articulos.descuento', 'articulos.unidadVenta', DB::raw('COALESCE(cars.precio, articulos.precioF) as precioF'), 'articulos.precioI', 'articulos.caducidad', 'articulos.detalles',
+            'articulos.descuento', 'articulos.unidadVenta', DB::raw('COALESCE(cars.precio, articulos.precioF) as precioF'), 'cars.precio as precioPactado', 'articulos.categoria_id', 'articulos.precioI', 'articulos.caducidad', 'articulos.detalles',
             'articulos.suelto', 'articulos.activo', 'stocks.stock', 'stocks.stockMinimo', 'cars.cantidad', 'cars.operacionCar', 'cars.articulo_id', 'cars.descuento','stocks.codigo_proveedor')
         ->get();
      }
@@ -418,7 +418,7 @@ class TerminarVentaProceso extends Component
         // ✅ Versión mínima corregida (solo arregla el error, pero mantiene N+1)
 
         return EgresoBici::join('articulos', 'articulos.id', '=', 'egreso_bicis.articulo_id')
-            ->join('ingreso_bicis', 'ingreso_bicis.bici_id', '=', 'egreso_bicis.ingreso_bici_id')
+            ->join('ingreso_bicis', 'ingreso_bicis.id', '=', 'egreso_bicis.ingreso_bici_id')
             ->where('ingreso_bicis.nro_ingreso', $this->nroI)
             ->where('articulos.id', $id)
             ->exists();

@@ -148,6 +148,7 @@ class EgresoTerminar extends Component
         'clientes.telefono',
         'bicis.color',
         'bicis.id',
+        'ingreso_bicis.id as ingreso_bici_id',
         'marcas.marca',
         'tipo_bikes.tipo',
         'nro_ingresos.estado'
@@ -160,7 +161,8 @@ class EgresoTerminar extends Component
         ->where('ingreso_bicis.nro_ingreso', $this->nro)
         ->first();
 
-        $this->idBici = $clientesBici->id ?? null;
+        // Los egresos se guardan contra el INGRESO (la misma bici puede volver al taller).
+        $this->idBici = $clientesBici->ingreso_bici_id ?? null;
 
 
         // $nDetalles = NroIngreso::find($this->nro);
@@ -526,13 +528,12 @@ class EgresoTerminar extends Component
     $this->validate(['mecanicoSelect' => 'required|numeric']);        
     $detallesNotas = '-';
     
-    NroEgreso::create([
+    // Se usa el registro recién creado (no "el último"): dos terminaciones a la vez no se mezclan.
+    $nro_egreso = NroEgreso::create([
         'monto' => $this->total,
         'detalles' => $detallesNotas,
         'mecanico_id' => $this->mecanicoSelect,
     ]);
-    
-    $nro_egreso = NroEgreso::latest()->first();
     $idegreso = $nro_egreso->id;
 
     foreach($inTheCar as $car) {

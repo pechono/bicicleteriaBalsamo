@@ -37,14 +37,10 @@ class TallerProcesoMobileController extends Controller
         });
     }
 
-    /**
-     * Join de egresos que acepta las dos convenciones históricas de ingreso_bici_id:
-     * ingreso_bicis.id (app, requerido por la FK) o bicis.id (web EgresoTerminar).
-     */
+    /** egreso_bicis.ingreso_bici_id = ingreso_bicis.id (del ingreso, no de la bici). */
     private function joinEgresoIngreso($join)
     {
-        $join->on('ingreso_bicis.id', '=', 'egreso_bicis.ingreso_bici_id')
-             ->orOn('ingreso_bicis.bici_id', '=', 'egreso_bicis.ingreso_bici_id');
+        $join->on('ingreso_bicis.id', '=', 'egreso_bicis.ingreso_bici_id');
     }
 
     /**
