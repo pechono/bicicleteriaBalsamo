@@ -187,6 +187,7 @@ class VentaMayorista extends Component
         $total = array_sum(array_map(fn ($i) => $i['precio_mayorista'] * $i['cantidad'], $items));
         $venta = VentaMayoristaModel::create([
             'cliente_mayorista_id' => $this->cliente_id,
+            'usuario_id' => auth()->id(),
             'total'     => $total,
             'tipo_pago' => $this->tipo_pago,
             'pagado'    => $this->tipo_pago !== 'cuenta_corriente',

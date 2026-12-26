@@ -100,7 +100,7 @@ class VentaCart extends Component
              $this->estaEnCarrito = $inTheCar->contains('articulo_id', $articulo->id);
         } */
         $countCar = Car::count();
-        $tipoVentas=TipoVenta::all();
+        $tipoVentas=TipoVenta::seleccionables();
         $clientes = Cliente::where('activo', $this->active)
             ->when(!empty($this->d), function ($query) {
                 $query->where(function ($sub) {

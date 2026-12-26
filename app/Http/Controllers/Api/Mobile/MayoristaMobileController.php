@@ -198,6 +198,7 @@ class MayoristaMobileController extends Controller
 
         $venta = VentaMayorista::create([
             'cliente_mayorista_id' => $request->cliente_id,
+            'usuario_id'    => $request->user()?->id,
             'total'         => $total,
             'tipo_pago'     => $request->tipo_pago,
             'pagado'        => $request->tipo_pago !== 'cuenta_corriente',
@@ -265,13 +266,16 @@ class MayoristaMobileController extends Controller
 
         $request->validate([
             'monto'         => 'required|numeric|min:0.01',
+            'medio'         => 'nullable|in:efectivo,transferencia',
             'observaciones' => 'nullable|string|max:500',
         ]);
 
         CuentaCorrienteMayorista::create([
             'cliente_mayorista_id' => $clienteId,
+            'usuario_id'    => $request->user()?->id,
             'tipo'          => 'pago',
             'monto'         => $request->monto,
+            'medio'         => $request->input('medio', 'efectivo'), // la app vieja no lo manda
             'observaciones' => $request->observaciones,
         ]);
 

@@ -24,6 +24,14 @@
         📅 Calendario
     </a>
 
+    <a href="{{ route('service.historialBici') }}"
+       class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition
+              {{ request()->routeIs('service.historialBici')
+                 ? 'bg-indigo-600 text-white shadow-sm'
+                 : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700' }}">
+        📋 Historial
+    </a>
+
     <a href="{{ route('service.cuentaMecanico') }}"
        class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition
               {{ request()->routeIs('service.cuentaMecanico')

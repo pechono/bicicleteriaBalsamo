@@ -190,6 +190,7 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
         
     
     Route::get('/servicio/calendario', fn() => view('service.calendarioServicios'))->name('service.calendarioServicios');
+    Route::get('/servicio/historial', fn() => view('service.historialBici'))->name('service.historialBici');
     Route::get('/servicio/cuenta-mecanico', fn() => view('service.cuentaMecanico'))->name('service.cuentaMecanico');
 
     Route::get('/gestion/user', function() { return view('admin.gestionUsuario');

@@ -27,6 +27,11 @@ class CierreMobileController extends Controller
             'total_dia'       => $r['productos'] + $r['manoDeObra'],
             'total_contador'  => $r['productos'] + $r['mdoTarjDeb'],
             'cuenta_corriente'=> $r['cuentaCorriente'],
+            'fondo_inicial'   => $r['fondoInicial'],
+            'gastos'          => $r['gastos'],
+            'retiros'         => $r['retiros'],
+            'devoluciones'    => $r['devoluciones'],
+            'efectivo_esperado' => $r['efectivoEsperado'],
         ]);
     }
 
@@ -41,7 +46,8 @@ class CierreMobileController extends Controller
             return response()->json(['message' => 'Sin permisos.'], 403);
         }
 
-        Caja::cerrar($request->user()->id);
+        $request->validate(['efectivo_contado' => 'nullable|numeric|min:0']);
+        Caja::cerrar($request->user()->id, $request->input('efectivo_contado'), $request->input('observaciones'));
 
         return response()->json(['message' => 'Cierre realizado.']);
     }

@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <title>Comprobante N° {{ $datos->id ?? '' }}</title>
+    <title>Comprobante X N° {{ $datos->id ?? '' }}</title>
     <style>
         * { box-sizing: border-box; }
         body { font-family: 'DejaVu Sans', Arial, sans-serif; margin: 0; color: #1f2937; font-size: 12px; }
@@ -56,7 +56,8 @@
                 </div>
             </td>
             <td class="doc-box">
-                <span class="doc-title">COMPROBANTE DE VENTA</span>
+                @include('livewire.print.partials.comprobante-x')
+                <span class="doc-title">COMPROBANTE X</span>
                 <div class="doc-meta">
                     <b>N°:</b> {{ $datos->id ?? '' }}<br>
                     <b>Fecha:</b> {{ optional($datos)->Fecha ? \Carbon\Carbon::parse($datos->Fecha)->format('d/m/Y H:i') : now()->format('d/m/Y H:i') }}
@@ -141,7 +142,7 @@
     @endif
 
     <footer>
-        {{ $emp->empresa ?? 'Bicicletería Bálsamo' }} · Comprobante generado el {{ now()->format('d/m/Y H:i') }}
+        {{ $emp->empresa ?? 'Bicicletería Bálsamo' }} · Comprobante X, documento no válido como factura · Generado el {{ now()->format('d/m/Y H:i') }}
     </footer>
 
 </div>

@@ -134,7 +134,7 @@ class EgresoTerminar extends Component
         ->get();
   
         $countCar = Car::count();
-        $tipoVentas=TipoVenta::all();
+        $tipoVentas=TipoVenta::seleccionables();
         $clientes=Cliente::all();
         $mecanicos=Mecanico::all();
         $this->cancelarBoton();
@@ -543,6 +543,7 @@ class EgresoTerminar extends Component
             'cantidad' => $car->cantidad,
             'precio_inicial' => $car->precioI,
             'precio_final' => $car->precioF,
+            'descuento' => $car->descuento ?? 0,
             'nro_egreso' => $idegreso
         ]);
 

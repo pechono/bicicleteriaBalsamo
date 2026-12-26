@@ -35,7 +35,7 @@ class MasVendidos extends Component
     public function mount()
     {
         $this->categorias = Categoria::all();
-        $this->tiposVenta = TipoVenta::all();
+        $this->tiposVenta = TipoVenta::seleccionables();
         $this->setPeriodo('mes');
         $this->actualizarDatos();
     }

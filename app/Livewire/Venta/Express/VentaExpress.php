@@ -147,7 +147,7 @@ class VentaExpress extends Component
         $countCar = Car::where('user_id', auth()->user()->id)->count();
 
         // 4. Obtener tipos de venta
-        $tipoVentas = TipoVenta::all();
+        $tipoVentas = TipoVenta::seleccionables();
 
         // 5. MOSTRAR TODOS LOS CLIENTES ACTIVOS INICIALMENTE
         // Y filtrar SOLO cuando hay término de búsqueda

@@ -54,6 +54,9 @@ class RegistroVenta
         $total    = self::total($items);
         $esCtaCte = TipoVenta::esCuentaCorriente($tipoId);
         self::validarSegundoPago($tipoId, $total, $segundo);
+        if ($esCtaCte && ($msg = SaldoCuentaCorriente::excedeLimite($clienteId, $total - ($segundo['monto'] ?? 0)))) {
+            self::error('carrito', $msg);
+        }
 
         return DB::transaction(function () use ($clienteId, $tipoId, $items, $segundo, $detalles, $descuentaStock, $total, $esCtaCte) {
             // Cuenta corriente: operación y precios en 0 hasta que se cobra (se cobra a precio actual).
@@ -111,12 +114,12 @@ class RegistroVenta
         });
     }
 
-    /** Precio puesto a mano para el artículo 1 "Mano de Obra"; null para el resto. */
+    /** Precio puesto a mano para el artículo 1 "Mano de Obra", o el del taller con aumento por permanencia; null para el resto. */
     private static function precioPactado($i): ?int
     {
         $manual = $i->precioPactado ?? null;
 
-        return $manual !== null && \App\Models\Articulo::esManoDeObra($i->articulo_id ?? $i->id ?? 0) ? (int) $manual : null;
+        return $manual !== null && (!empty($i->conservarPrecio) || \App\Models\Articulo::esManoDeObra($i->articulo_id ?? $i->id ?? 0)) ? (int) $manual : null;
     }
 
     public static function validarSegundoPago(int $tipoId, int $total, ?array $segundo): void

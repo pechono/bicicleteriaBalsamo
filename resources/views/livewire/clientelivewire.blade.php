@@ -148,6 +148,11 @@
                     <x-input id="telefono" type="text" class="mt-1 block w-full" wire:model="telefono"  />
                     <x-input-error for="telefono" class="mt-2" />
                 </div>
+                <div class="col-span-6 sm:col-span-4 mt-2">
+                    <x-label value="Límite de crédito en cuenta corriente" />
+                    <x-input type="number" min="0" step="1" class="mt-1 block w-full" wire:model="limite_credito" placeholder="Vacío = sin límite" />
+                    <x-input-error for="limite_credito" class="mt-2" />
+                </div>
             </x-slot>
 
             <x-slot name="footer">
@@ -189,6 +194,11 @@
                     <x-label for="telefono" value="{{ __('Telefono') }}" />
                     <x-input id="telefono" type="text" class="mt-1 block w-full" wire:model="telefono"  />
                     <x-input-error for="telefono" class="mt-2" />
+                </div>
+                <div class="col-span-6 sm:col-span-4 mt-2">
+                    <x-label value="Límite de crédito en cuenta corriente" />
+                    <x-input type="number" min="0" step="1" class="mt-1 block w-full" wire:model="limite_credito" placeholder="Vacío = sin límite" />
+                    <x-input-error for="limite_credito" class="mt-2" />
                 </div>
             </x-slot>
 

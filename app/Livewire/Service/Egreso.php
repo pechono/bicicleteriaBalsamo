@@ -8,6 +8,7 @@ use App\Models\Cliente;
 use App\Models\EgresoBici;
 use App\Models\NroEgreso;
 use App\Models\NroIngreso;
+use App\Services\Permanencia;
 use Illuminate\Support\Facades\DB;
 
 use Livewire\WithPagination;
@@ -60,6 +61,12 @@ public $operacionNro;
 }
     public function render()
     {
+        // Livewire recarga estos modelos sin el join (mostraba texto crudo): se vuelven a consultar.
+        if ($this->ver) {
+            $this->ingresoProceso($this->ver);
+            $this->mostrarProcesosTerminado($this->ver);
+        }
+
         $clientes = Cliente::where('clientes.activo', $this->active)
             ->join('bicis', 'bicis.cliente_id', '=', 'clientes.id')
             ->join('marcas', 'marcas.id', '=', 'bicis.marca_id')
@@ -115,6 +122,9 @@ public $operacionNro;
             ->get()
             ->keyBy('nro_ingreso');
 
+        // Lo que se va a cobrar, con el aumento por permanencia.
+        $montos = Permanencia::montos($clientes->pluck('nro_ingreso'));
+
         // Estado del WhatsApp por nro de ingreso — SOLO para mostrar (enviado/en cola/falló).
         // Se busca el último mensaje del cliente que menciona ese N° de ingreso (#0000).
         $telefonos = $clientes->pluck('telefono')->filter()->unique()->values()->all();
@@ -154,7 +164,28 @@ public $operacionNro;
                 ->get(['id', 'telefono', 'mensaje', 'enviado', 'enviado_en', 'error', 'created_at']);
         }
 
-        return view('livewire.service.egreso', compact('clientes', 'precios', 'whatsapp', 'historialWa'));
+        $aumentoInfo = $this->ver
+            ? DB::table('nro_ingresos as n')->leftJoin('users as u', 'u.id', '=', 'n.aumento_usuario_id')
+                ->where('n.id', $this->ver)->where('n.aumento_porcentaje', '>', 0)
+                ->first(['n.aumento_porcentaje', 'n.aumento_at', 'u.name'])
+            : null;
+
+        return view('livewire.service.egreso', compact('aumentoInfo', 'clientes', 'precios', 'montos', 'whatsapp', 'historialWa'));
+    }
+
+    /** Aumento por permanencia de la bici abierta. */
+    public $aumento = '';
+
+    public function aplicarAumento($nro_ingreso): void
+    {
+        $this->validate(['aumento' => 'required|numeric|min:0|max:500'], [
+            'aumento.required' => 'Ingresá el porcentaje de aumento.',
+            'aumento.max'      => 'El aumento no puede pasar el 500%.',
+        ]);
+        Permanencia::aplicar((int) $nro_ingreso, round((float) $this->aumento, 2));
+
+        // No se le avisa nada al cliente: el monto nuevo sale cuando se reenvía el mensaje.
+        $this->dispatch('notify', 'Aumento guardado ✓ El monto nuevo sale al reenviar el mensaje.', 'success');
     }
 
     /**
@@ -176,6 +207,12 @@ public $operacionNro;
      */
     public function reenviarWhatsApp($nro_ingreso)
     {
+        // Bici lista: se arma de nuevo, para que salga con el monto actual (con el aumento, si se le puso).
+        if (NroIngreso::whereKey($nro_ingreso)->value('estado') === 'Terminado') {
+            $this->recordarRetiro($nro_ingreso);
+            return;
+        }
+
         $tel = DB::table('bicis')
             ->join('clientes', 'clientes.id', '=', 'bicis.cliente_id')
             ->join('ingreso_bicis', 'ingreso_bicis.bici_id', '=', 'bicis.id')
@@ -254,10 +291,23 @@ public $operacionNro;
         $marca  = $datos->marca ?? '';
         $color  = $datos->color ?? '';
 
-        $mensaje = "🔔 *BICICLETERÍA BALSAMO* 🔔\n----------------------------\nHola {$nombre} 👋\nTe recordamos que tu bicicleta *#{$nroFmt}* ya está *lista para retirar*.\n\n🚲 {$marca} | {$color}\n----------------------------\n¡Te esperamos! 📍";
+        $monto = Permanencia::textoWhatsApp($nro_ingreso);
+        $monto = $monto !== '' ? "{$monto}\n----------------------------\n" : '';
 
-        \App\Support\WhatsApp::encolarTexto($datos->telefono, $mensaje);
-        $this->dispatch('notify', 'Recordatorio de retiro enviado ✓', 'success');
+        $mensaje = "🔔 *BICICLETERÍA BALSAMO* 🔔\n----------------------------\nHola {$nombre} 👋\nTe recordamos que tu bicicleta *#{$nroFmt}* ya está *lista para retirar*.\n\n🚲 {$marca} | {$color}\n----------------------------\n{$monto}¡Te esperamos! 📍";
+
+        // Si quedó un aviso de "lista" sin salir (en cola o fallado), se actualiza ese: así no llegan dos, uno con el monto viejo.
+        $sinSalir = \App\Models\WhatsAppQueue::where('mensaje', 'like', '%#' . $nroFmt . '%')
+            ->where('mensaje', 'like', '%lista%para retirar%')
+            ->where('enviado', false)
+            ->latest('id')
+            ->first();
+        if ($sinSalir) {
+            $sinSalir->update(['telefono' => $datos->telefono, 'mensaje' => $mensaje, 'error' => null]);
+        } else {
+            \App\Support\WhatsApp::encolarTexto($datos->telefono, $mensaje);
+        }
+        $this->dispatch('notify', 'Mensaje en cola con el monto actual ✓', 'success');
     }
 
 
@@ -270,6 +320,9 @@ public $operacionNro;
         // Aquí puedes agregar la lógica para mostrar el detalle del ingreso
         $this->ver = $nro_ingreso;
         $this->modalMsjs = false;
+        $actual = Permanencia::porcentaje($nro_ingreso);
+        $this->aumento = $actual > 0 ? $actual : '';
+        $this->resetErrorBag();
         $this->ingresoProceso($nro_ingreso);
         $this->operacion($nro_ingreso);
     $this->mostrarProcesosTerminado($nro_ingreso);

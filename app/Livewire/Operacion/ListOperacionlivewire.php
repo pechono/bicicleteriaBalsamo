@@ -78,7 +78,7 @@ class ListOperacionlivewire extends Component
             ->join('tipo_ventas', 'tipo_ventas.id', '=', 'operacions.tipoVenta_id')
             ->join('users', 'users.id', '=', 'operacions.usuario_id')
             ->join('clientes', 'clientes.id', '=', 'operacions.cliente_id')
-            ->select('operacions.id', 'operacions.venta', 'clientes.apellido', 'clientes.nombre',
+            ->select('operacions.id', 'operacions.venta', 'operacions.anulada', 'clientes.apellido', 'clientes.nombre',
                 'users.name', 'operacions.created_at AS Fecha', 'tipo_ventas.tipoVenta')
             ->distinct();
 
@@ -174,7 +174,55 @@ class ListOperacionlivewire extends Component
     $this->venta = $this->os['venta'];
     $this->suma = $this->os['sumaVentas'];
 }
+        $this->devolucionesHechas = \App\Models\Devolucion::with(['articulo', 'usuario'])->where('operacion_id', $this->idOp)->latest('id')->get()
+            ->map(fn ($d) => $d->created_at->format('d/m/Y H:i') . ' · ' . ($d->usuario->name ?? '—') . ': '
+                . rtrim(rtrim(number_format($d->cantidad, 2, ',', ''), '0'), ',') . ' × ' . ($d->articulo->articulo ?? '?')
+                . ($d->importe > 0 ? ' · $' . number_format($d->importe, 0, ',', '.') . ' en ' . $d->medio : '')
+                . ' (' . $d->motivo . ')')->all();
+        $this->anulada = (bool) Operacion::whereKey($this->idOp)->value('anulada');
         $this->verOperacion = true;
+    }
+    public $anulada = false;
+
+    /* ---------------- Devolver artículos / anular la venta (solo admin) ---------------- */
+    public $modalDevolucion = false;
+    public $lineasDevolucion = [];   // [[id, articulo, cantidad, unitario]]
+    public $cantDevolver = [];       // [venta_id => cantidad]
+    public $motivoDevolucion = '';
+    public $medioDevolucion = 'efectivo';
+    public $devolucionesHechas = [];
+
+    public function abrirDevolucion(): void
+    {
+        abort_unless(auth()->user()?->isAdmin(), 403);
+        $op = Operacion::with(['tipoVenta', 'pagos.tipoVenta'])->findOrFail($this->idOp);
+        $this->lineasDevolucion = \App\Models\Venta::join('articulos', 'articulos.id', '=', 'ventas.articulo_id')
+            ->where('ventas.operacion', $op->id)->where('ventas.cantidad', '>', 0)
+            ->select('ventas.*', 'articulos.articulo')->get()
+            ->map(fn ($v) => ['id' => $v->id, 'articulo' => $v->articulo, 'cantidad' => (float) $v->cantidad,
+                'unitario' => \App\Services\Devoluciones::precioUnitario($op, $v)])->all();
+        $this->cantDevolver = collect($this->lineasDevolucion)->mapWithKeys(fn ($l) => [$l['id'] => 0])->all();
+        $this->motivoDevolucion = '';
+        $this->medioDevolucion = \App\Services\Devoluciones::medioSugerido($op);
+        $this->resetErrorBag();
+        $this->modalDevolucion = true;
+    }
+
+    public function devolverTodo(): void
+    {
+        $this->cantDevolver = collect($this->lineasDevolucion)->mapWithKeys(fn ($l) => [$l['id'] => $l['cantidad']])->all();
+    }
+
+    public function confirmarDevolucion(): void
+    {
+        abort_unless(auth()->user()?->isAdmin(), 403);
+        $this->resetErrorBag();
+        $devuelto = \App\Services\Devoluciones::devolver((int) $this->idOp, $this->cantDevolver, (string) $this->motivoDevolucion, (string) $this->medioDevolucion);
+        $this->modalDevolucion = false;
+        $this->dispatch('notify', message: $devuelto > 0
+            ? 'Devolución registrada. Sale de tu caja: $' . number_format($devuelto, 0, ',', '.') . ' (' . $this->medioDevolucion . ').'
+            : 'Devolución registrada. Era cuenta corriente sin cobrar: bajó la deuda.');
+        $this->verOp($this->idOp);
     }
 
     // "Cancelar cuenta" se quitó: no cobraba nada y decía que sí. Las deudas se cobran

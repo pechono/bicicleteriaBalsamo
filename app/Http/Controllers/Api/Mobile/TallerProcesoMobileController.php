@@ -16,6 +16,7 @@ use App\Models\Operacion;
 use App\Models\Stock;
 use App\Models\TipoVenta;
 use App\Models\Venta;
+use App\Services\Permanencia;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -175,6 +176,7 @@ class TallerProcesoMobileController extends Controller
                     'cantidad'        => $item['cantidad'],
                     'precio_inicial'  => $art->precioI,
                     'precio_final'    => $art->precioF,
+                    'descuento'       => $item['descuento'] ?? 0,
                     'nro_egreso'      => $egresoNro->id,
                 ]);
 
@@ -235,10 +237,12 @@ class TallerProcesoMobileController extends Controller
             ->where('ingreso_bicis.nro_ingreso', $nro)
             ->select(
                 'articulos.id as articulo_id', 'articulos.articulo', 'articulos.presentacion',
-                'articulos.precioF', 'egreso_bicis.cantidad'
+                'egreso_bicis.precio_final as precioF', 'egreso_bicis.cantidad', 'egreso_bicis.descuento'
             )
             ->distinct()
-            ->get();
+            ->get()
+            // Precio con el que se terminó, más el aumento por permanencia: lo mismo que cobra la web.
+            ->each(fn ($f) => $f->precioF = Permanencia::precio($f->precioF, $ingreso->aumento_porcentaje));
 
         return response()->json([
             'estado'  => $ingreso->estado,
@@ -247,7 +251,9 @@ class TallerProcesoMobileController extends Controller
                 'nombre' => $bici->nombre . ' ' . $bici->apellido,
             ] : null,
             'fijos'       => $fijos,
-            'tipos_venta' => TipoVenta::all(['id', 'tipoVenta']),
+            'aumento_porcentaje' => (float) $ingreso->aumento_porcentaje,
+            'sena'        => \App\Services\Sena::disponible((int) $nro),
+            'tipos_venta' => TipoVenta::seleccionables(['id', 'tipoVenta']),
         ]);
     }
 
@@ -288,12 +294,30 @@ class TallerProcesoMobileController extends Controller
 
         DB::beginTransaction();
         try {
+            $ingreso = NroIngreso::lockForUpdate()->findOrFail($nro);
+            if ($ingreso->estado !== 'Terminado') {
+                DB::rollBack();
+                return response()->json(['message' => 'El ingreso ya fue entregado.'], 422);
+            }
+
+            // Los trabajos del taller se cobran al precio con que se terminaron, más el aumento por permanencia.
+            $delTaller = EgresoBici::join('ingreso_bicis', fn($join) => $this->joinEgresoIngreso($join))
+                ->where('ingreso_bicis.nro_ingreso', $nro)
+                ->get(['egreso_bicis.articulo_id', 'egreso_bicis.precio_final', 'egreso_bicis.descuento'])
+                ->keyBy('articulo_id');
+            $precioYDescuento = function ($item, $art) use ($delTaller, $ingreso) {
+                $t = !empty($item['fijo']) ? $delTaller->get($art->id) : null;
+                return $t
+                    ? [Permanencia::precio($t->precio_final, $ingreso->aumento_porcentaje), ($item['descuento'] ?? 0) ?: $t->descuento]
+                    : [$art->precioF, $item['descuento'] ?? 0];
+            };
+
             // Total con la misma fórmula de la web
             $total = 0;
             foreach ($request->items as $item) {
                 $art  = Articulo::findOrFail($item['articulo_id']);
-                $desc = $item['descuento'] ?? 0;
-                $total += ($item['cantidad'] * $art->precioF) * (1 - $desc / 100);
+                [$precio, $desc] = $precioYDescuento($item, $art);
+                $total += ($item['cantidad'] * $precio) * (1 - $desc / 100);
 
                 // Stock solo se valida para los ítems nuevos (no fijos)
                 if (empty($item['fijo'])) {
@@ -306,6 +330,8 @@ class TallerProcesoMobileController extends Controller
                     }
                 }
             }
+
+            $total = (int) round($total);
 
             // cuenta corriente: operación y ventas en 0 (igual que la web)
             $esCtaCte = TipoVenta::esCuentaCorriente($request->tipo_id);
@@ -320,13 +346,15 @@ class TallerProcesoMobileController extends Controller
 
             foreach ($request->items as $item) {
                 $art  = Articulo::findOrFail($item['articulo_id']);
-                $desc = $item['descuento'] ?? 0;
+                [$precio, $desc] = $precioYDescuento($item, $art);
+                $conAumento = !empty($item['fijo']) && $ingreso->aumento_porcentaje > 0;
 
                 Venta::create([
                     'articulo_id' => $item['articulo_id'],
                     'cantidad'    => $item['cantidad'],
                     'precioI'     => $esCtaCte ? 0 : $art->precioI,
-                    'precioF'     => $esCtaCte ? 0 : $art->precioF,
+                    'precioF'     => $esCtaCte ? 0 : $precio,
+                    'precio_pactado' => $esCtaCte && ($conAumento || Articulo::esManoDeObra($art->id)) ? $precio : null,
                     'descuento'   => $desc,
                     'operacion'   => $operacion->id,
                 ]);
@@ -343,6 +371,9 @@ class TallerProcesoMobileController extends Controller
                 ->join('ingreso_bicis', fn($join) => $this->joinEgresoIngreso($join))
                 ->where('ingreso_bicis.nro_ingreso', $nro)
                 ->update(['nro_egresos.operacion' => $operacion->id]);
+
+            // La seña cobrada antes cubre parte de esta venta (igual que la web).
+            \App\Services\Sena::aplicar((int) $nro, $operacion);
 
             $ingreso->update(['estado' => 'Entregado']);
 

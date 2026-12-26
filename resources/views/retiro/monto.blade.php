@@ -34,7 +34,13 @@
             <span class="lista">✅ Lista para retirar</span>
 
             <div class="label">Monto a abonar</div>
-            <div class="monto">${{ $monto ? number_format((float) $monto, 0, ',', '.') : '—' }}</div>
+            <div class="monto">${{ $monto !== null ? number_format((float) $monto, 0, ',', '.') : '—' }}</div>
+            @if ($detalle && $sena > 0)
+                <div class="bici" style="line-height:1.7">
+                    Trabajo realizado: ${{ number_format($detalle['total'], 0, ',', '.') }}
+                    <br>Seña ya pagada: −${{ number_format($sena, 0, ',', '.') }}
+                </div>
+            @endif
 
             <div class="nota">
                 ⚠️ El precio puede variar según la estadía del rodado en el taller.

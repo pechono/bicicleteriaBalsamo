@@ -89,7 +89,7 @@ class VentaMobileController extends Controller
      */
     public function tiposVenta()
     {
-        return response()->json(TipoVenta::all(['id', 'tipoVenta']));
+        return response()->json(TipoVenta::seleccionables(['id', 'tipoVenta']));
     }
 
     /**
@@ -140,6 +140,10 @@ class VentaMobileController extends Controller
 
             // Cuenta corriente: operación y ventas en 0 hasta que se cobra (igual que la web)
             $esCtaCte = TipoVenta::esCuentaCorriente($request->tipo_id);
+            if ($esCtaCte && ($msg = \App\Services\SaldoCuentaCorriente::excedeLimite((int) $request->cliente_id, $total))) {
+                DB::rollBack();
+                return response()->json(['message' => $msg], 422);
+            }
 
             // Create operacion
             $operacion = Operacion::create([

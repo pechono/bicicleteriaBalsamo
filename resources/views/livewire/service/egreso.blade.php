@@ -128,12 +128,21 @@
                                     @endisset
                                 </span>
                                 @isset($precios[$cliente->nro_ingreso])
-                                    <div class="text-xs font-semibold text-emerald-600 mt-1">${{ number_format($precios[$cliente->nro_ingreso]->monto, 0, ',', '.') }}</div>
+                                    @php $mt = $montos[$cliente->nro_ingreso] ?? null; @endphp
+                                    <div class="text-xs font-semibold text-emerald-600 mt-1">${{ number_format($mt['total'] ?? $precios[$cliente->nro_ingreso]->monto, 0, ',', '.') }}</div>
+                                    @if ($mt && $mt['porcentaje'] > 0)
+                                        <div class="text-xs font-semibold text-amber-700">+{{ \App\Services\Permanencia::formato($mt['porcentaje']) }}%</div>
+                                    @endif
                                 @endisset
                             </td>
                             <td class="px-4 py-3 text-xs text-gray-700 border-r text-center whitespace-nowrap">
                                 {{ $cliente->fecha_ingreso ? \Carbon\Carbon::parse($cliente->fecha_ingreso)->format('d/m/y') : '—' }}
-                                @isset($precios[$cliente->nro_ingreso])@if($precios[$cliente->nro_ingreso]->fecha_listo)<span class="text-emerald-600 font-semibold"> || {{ \Carbon\Carbon::parse($precios[$cliente->nro_ingreso]->fecha_listo)->format('d/m/y') }}</span>@endif @endisset
+                                @isset($precios[$cliente->nro_ingreso])@if($precios[$cliente->nro_ingreso]->fecha_listo)<span class="text-emerald-600 font-semibold"> || {{ \Carbon\Carbon::parse($precios[$cliente->nro_ingreso]->fecha_listo)->format('d/m/y') }}</span>
+                                    @if($cliente->estado === 'Terminado')
+                                        @php $dias = (int) \Carbon\Carbon::parse($precios[$cliente->nro_ingreso]->fecha_listo)->startOfDay()->diffInDays(today()); @endphp
+                                        <div class="{{ $dias > \App\Services\Permanencia::DIAS_SIN_CARGO ? 'text-red-600 font-semibold' : 'text-gray-500' }}">lista hace {{ $dias }} {{ $dias === 1 ? 'día' : 'días' }}</div>
+                                    @endif
+                                @endif @endisset
                             </td>
                             <td class="px-4 py-3 text-sm text-gray-700 border-r">{{ $cliente->nombre }}</td>
                             <td class="px-4 py-3 text-sm text-gray-700 border-r">{{ $cliente->apellido }}</td>
@@ -228,7 +237,7 @@
                                                 @php $wa = $whatsapp[$cliente->nro_ingreso]; @endphp
                                                 @if($wa === 'enviado')
                                                     <span class="text-green-600">✓ enviado</span>
-                                                    <button wire:click="reenviarWhatsApp({{ $cliente->nro_ingreso }})" wire:confirm="¿Volver a reenviar el mismo mensaje?" class="ml-1 text-gray-400 hover:text-blue-600 underline">reenviar</button>
+                                                    <button wire:click="reenviarWhatsApp({{ $cliente->nro_ingreso }})" wire:confirm="{{ $cliente->estado === 'Terminado' ? '¿Reenviar el mensaje con el monto actual?' : '¿Volver a reenviar el mismo mensaje?' }}" class="ml-1 text-gray-400 hover:text-blue-600 underline">reenviar</button>
                                                 @elseif($wa === 'error')
                                                     <span class="text-red-500">✗ no se envió</span>
                                                     <button wire:click="reenviarWhatsApp({{ $cliente->nro_ingreso }})" class="ml-1 text-blue-500 hover:text-blue-700 underline">reenviar</button>
@@ -241,8 +250,8 @@
 
                                             @if($cliente->estado == 'Terminado')
                                                 <button wire:click="recordarRetiro({{ $cliente->nro_ingreso }})"
-                                                    wire:confirm="¿Enviar por WhatsApp que la bici está lista para retirar? (al número actual)"
-                                                    class="ml-2 text-amber-700 hover:text-amber-900 underline font-semibold">🔔 enviar / recordar retiro</button>
+                                                    wire:confirm="¿Enviar por WhatsApp que la bici está lista para retirar, con el monto a abonar de hoy? (al número actual)"
+                                                    class="ml-2 text-amber-700 hover:text-amber-900 underline font-semibold">🔔 {{ isset($whatsapp[$cliente->nro_ingreso]) ? 'reenviar' : 'enviar' }} mensaje con el monto actual</button>
                                             @else
                                                 <button wire:click="enviarIngreso({{ $cliente->nro_ingreso }})"
                                                     wire:confirm="¿Enviar el aviso de ingreso por WhatsApp? (al número actual)"
@@ -254,6 +263,32 @@
                                     </tr>
 
                                     @if($cliente->estado=='Terminado')
+                                    @php $mt = $montos[$cliente->nro_ingreso] ?? null; @endphp
+                                    @if ($mt)
+                                    <tr class="bg-amber-50">
+                                        <td colspan="10" class="px-6 py-3 text-sm text-gray-700">
+                                            <div class="flex flex-wrap items-center gap-3">
+                                                <span class="font-semibold">Aumento por permanencia</span>
+                                                <span class="flex items-center gap-1">
+                                                    <input type="number" min="0" max="500" step="0.5" wire:model.live.debounce.300ms="aumento" placeholder="0" class="w-20 text-sm border-gray-300 rounded-lg p-1 text-center"> %
+                                                </span>
+                                                @php $nuevo = is_numeric($aumento) && $aumento >= 0 ? (float) $aumento : 0; @endphp
+                                                <span>Trabajo ${{ number_format($mt['base'], 0, ',', '.') }}
+                                                    → con {{ \App\Services\Permanencia::formato($nuevo) }}%: <b>${{ number_format(\App\Services\Permanencia::montoCon($cliente->nro_ingreso, $nuevo), 0, ',', '.') }}</b></span>
+                                                <button wire:click="aplicarAumento({{ $cliente->nro_ingreso }})" wire:loading.attr="disabled"
+                                                    class="px-3 py-1.5 bg-brand-600 hover:bg-brand-700 text-white text-xs font-medium rounded-lg">Aplicar</button>
+                                            </div>
+                                            <x-input-error for="aumento" class="mt-1" />
+                                            @if ($aumentoInfo)
+                                                <div class="text-xs font-semibold text-amber-800 mt-1">
+                                                    Aumentada un {{ \App\Services\Permanencia::formato($aumentoInfo->aumento_porcentaje) }}% (+${{ number_format($mt['aumento'], 0, ',', '.') }})
+                                                    el {{ \Carbon\Carbon::parse($aumentoInfo->aumento_at)->format('d/m/Y H:i') }}@if ($aumentoInfo->name) por {{ $aumentoInfo->name }}@endif.
+                                                </div>
+                                            @endif
+                                            <div class="text-xs text-gray-500 mt-1">Solo lo ves vos: al cliente le sale el total actualizado cuando reenviás el mensaje. Se calcula sobre el precio original; con 0 se saca.</div>
+                                        </td>
+                                    </tr>
+                                    @endif
                                     <tr> 
                                         
                                         <td colspan="7" class="px-6 py-4">

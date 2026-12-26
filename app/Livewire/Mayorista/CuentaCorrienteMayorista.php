@@ -55,9 +55,12 @@ class CuentaCorrienteMayorista extends Component
         $this->saldo = $movs->sum(fn($m) => $m->tipo === 'venta' ? $m->monto : -$m->monto);
     }
 
+    public $medioPago = 'efectivo';
+
     public function abrirPago(): void
     {
         $this->montoPago = 0;
+        $this->medioPago = 'efectivo';
         $this->observacionesPago = '';
         $this->modalPago = true;
     }
@@ -66,12 +69,15 @@ class CuentaCorrienteMayorista extends Component
     {
         $this->validate([
             'montoPago' => 'required|numeric|min:0.01',
+            'medioPago' => 'required|in:efectivo,transferencia',
             'cliente_id' => 'required|integer',
         ]);
         CCModel::create([
             'cliente_mayorista_id' => $this->cliente_id,
+            'usuario_id'  => auth()->id(),
             'tipo'        => 'pago',
             'monto'       => $this->montoPago,
+            'medio'       => $this->medioPago, // entra en el cierre de caja de quien cobró
             'observaciones' => $this->observacionesPago,
         ]);
         $this->modalPago = false;

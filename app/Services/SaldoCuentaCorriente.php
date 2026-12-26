@@ -51,6 +51,26 @@ class SaldoCuentaCorriente
         return $out;
     }
 
+    /**
+     * Si el cliente tiene límite de crédito, la deuda que quedaría con esta compra no lo puede pasar.
+     * Devuelve el mensaje de error o null si está dentro del límite.
+     */
+    public static function excedeLimite(int $clienteId, float $deudaNueva): ?string
+    {
+        $limite = \App\Models\Cliente::whereKey($clienteId)->value('limite_credito');
+        if ($limite === null || $deudaNueva <= 0) {
+            return null;
+        }
+        $saldo = self::saldo($clienteId);
+        if ($saldo + $deudaNueva > (float) $limite + 0.5) {
+            $disp = max(0, (float) $limite - $saldo);
+            return 'Pasa el límite de crédito del cliente ($' . number_format($limite, 0, ',', '.') . '). '
+                . 'Debe $' . number_format(max(0, $saldo), 0, ',', '.') . ' y le quedan $' . number_format($disp, 0, ',', '.')
+                . ' disponibles. Que deje una entrega o pague con otro medio.';
+        }
+        return null;
+    }
+
     public static function saldo($clienteId): int
     {
         return self::saldos([$clienteId])[(int) $clienteId];

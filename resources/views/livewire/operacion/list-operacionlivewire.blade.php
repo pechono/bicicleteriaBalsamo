@@ -141,7 +141,8 @@
                     @forelse ($ops as $op)
                     <tr class="hover:bg-gray-50">
                         <td class="border px-4 py-2 text-center">{{ $op->id }}</td>
-                        <td class="border px-4 py-2 text-right">${{ number_format($op->venta, 2) }}</td>
+                        <td class="border px-4 py-2 text-right">${{ number_format($op->venta, 2) }}
+                            @if ($op->anulada) <span class="ml-1 text-xs font-bold text-red-600">ANULADA</span> @endif</td>
                         <td class="border px-4 py-2">{{ \Carbon\Carbon::parse($op->Fecha)->format('d/m/Y H:i') }}</td>
                         <td class="border px-4 py-2">{{ $medios[$op->id] ?? $op->tipoVenta }}</td>
                         <td class="border px-4 py-2">{{ $op->apellido }}, {{ $op->nombre }}</td>
@@ -267,6 +268,17 @@
                 </div>
                 @endif
             </div>
+            @if ($anulada)
+                <div class="mt-3 p-2 rounded bg-red-50 text-red-700 font-bold text-sm">VENTA ANULADA</div>
+            @endif
+            @if (!empty($devolucionesHechas))
+                <div class="mt-3 text-sm">
+                    <div class="font-semibold text-gray-700">Devoluciones</div>
+                    @foreach ($devolucionesHechas as $d)
+                        <div class="text-gray-600">{{ $d }}</div>
+                    @endforeach
+                </div>
+            @endif
         </x-slot>
 
         <x-slot name="footer">
@@ -276,6 +288,9 @@
                         <a href="{{ route('comprobante', ['operacion' => $operacion]) }}" target="_blank" class="inline-block bg-green-500 hover:bg-green-700 text-white font-bold py-2 px-4 rounded">
                             Imprimir Comprobante
                         </a>
+                    @endif
+                    @if ($operacion && !$anulada && auth()->user()->isAdmin())
+                        <button wire:click="abrirDevolucion" class="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded">Devolver / anular</button>
                     @endif
                     {{-- Una venta a cuenta corriente sin cobrar se cobra en Pago Cuenta Corriente (con su medio de pago). --}}
                     @if ($operacion && (int) $venta === 0 && \App\Models\TipoVenta::esCuentaCorriente($tipoId))
@@ -288,6 +303,54 @@
                     Cerrar
                 </button>
             </div>
+        </x-slot>
+    </x-dialog-modal>
+
+    {{-- Devolución / anulación --}}
+    <x-dialog-modal wire:model.live="modalDevolucion">
+        <x-slot name="title">Devolver artículos de la venta N° {{ $idOp }}</x-slot>
+        <x-slot name="content">
+            <p class="text-sm text-gray-600 mb-3">El stock vuelve. Si la venta estaba cobrada, el dinero sale de <b>tu</b> caja de hoy. Si era cuenta corriente sin cobrar, solo baja la deuda. Devolver todo anula la venta.</p>
+            <table class="w-full text-sm">
+                <tr class="text-left text-gray-500"><th>Artículo</th><th class="text-center">Vendido</th><th class="text-right">Precio</th><th class="text-center">Devolver</th></tr>
+                @foreach ($lineasDevolucion as $l)
+                    <tr class="border-t">
+                        <td class="py-1">{{ $l['articulo'] }}</td>
+                        <td class="text-center">{{ rtrim(rtrim(number_format($l['cantidad'], 2, ',', ''), '0'), ',') }}</td>
+                        <td class="text-right">{{ $l['unitario'] > 0 ? '$' . number_format($l['unitario'], 0, ',', '.') : 'sin cobrar' }}</td>
+                        <td class="text-center"><input type="number" min="0" max="{{ $l['cantidad'] }}" step="1" wire:model.live="cantDevolver.{{ $l['id'] }}" class="w-20 border rounded p-1 text-center"></td>
+                    </tr>
+                @endforeach
+            </table>
+            @php
+                $aDevolver = collect($lineasDevolucion)->sum(fn ($l) => $l['unitario'] * (float) ($cantDevolver[$l['id']] ?? 0));
+            @endphp
+            <div class="flex justify-between items-center mt-2">
+                <button type="button" wire:click="devolverTodo" class="text-sm text-red-600 underline">Devolver todo (anular)</button>
+                <div class="text-sm">Dinero a devolver: <b>${{ number_format($aDevolver, 0, ',', '.') }}</b></div>
+            </div>
+            <x-input-error for="devolucion" class="mt-2" />
+            @if ($aDevolver > 0)
+                <div class="mt-3">
+                    <x-label value="Se devuelve en" />
+                    <select wire:model="medioDevolucion" class="mt-1 border rounded p-1">
+                        <option value="efectivo">Efectivo</option>
+                        <option value="transferencia">Transferencia</option>
+                        <option value="debito">Débito</option>
+                        <option value="tarjeta">Tarjeta</option>
+                    </select>
+                    <x-input-error for="medioDevolucion" class="mt-1" />
+                </div>
+            @endif
+            <div class="mt-3">
+                <x-label value="Motivo" />
+                <x-input type="text" wire:model="motivoDevolucion" class="mt-1 block w-full" placeholder="Ej: falla, cambio, error de carga" />
+                <x-input-error for="motivoDevolucion" class="mt-1" />
+            </div>
+        </x-slot>
+        <x-slot name="footer">
+            <x-secondary-button wire:click="$set('modalDevolucion', false)">Cancelar</x-secondary-button>
+            <x-danger-button class="ms-2" wire:click="confirmarDevolucion" wire:loading.attr="disabled">Confirmar devolución</x-danger-button>
         </x-slot>
     </x-dialog-modal>
 </div>

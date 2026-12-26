@@ -65,7 +65,7 @@ class ListCuentaCorriente extends Component
                 ? CuentaCorriente::where('cliente_id', $this->IdCliente)->where('deuda', '>', 0)->orderByDesc('id')->limit(10)->get()
                 : collect(),
             'entregaSum' => $this->verCuentaCorriente ? $this->entregasAbiertas()->with('tipoVenta')->orderBy('id')->get() : collect(),
-            'mediosEntrega' => TipoVenta::all()->reject(fn ($t) => $t->clave() === 'cuentaCorriente'),
+            'mediosEntrega' => TipoVenta::seleccionables()->reject(fn ($t) => $t->clave() === 'cuentaCorriente'),
         ] + $this->datosCobro());
     }
 

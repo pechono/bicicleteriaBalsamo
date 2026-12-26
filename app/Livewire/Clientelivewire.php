@@ -90,6 +90,8 @@ class Clientelivewire extends Component
 
     public $telefono;
     public $activo=1;
+    /** Tope de deuda en cuenta corriente; vacío = sin límite. */
+    public $limite_credito = '';
 
     public $confirmingClienteAdd=false;
     //reglas de validacion de Cliente
@@ -119,7 +121,9 @@ class Clientelivewire extends Component
         'telefono' => 'nullable|string|max:20',
         'activo' => 'boolean',
     ]);
+    $this->validate(['limite_credito' => 'nullable|numeric|min:0'], [], ['limite_credito' => 'el límite de crédito']);
     Cliente::create([
+        'limite_credito' => $this->limite_credito === '' ? null : $this->limite_credito,
         'dni' => $this->dni ?: null,
         'apellido' => $this->apellido,
         'nombre' => $this->nombre,
@@ -134,7 +138,7 @@ class Clientelivewire extends Component
         $this->telefono='';
 
         $this->dni='';
-
+        $this->limite_credito='';
 
         $this->confirmingClienteAdd=false;
     }
@@ -154,6 +158,7 @@ class Clientelivewire extends Component
 
         $this->dni=$client->dni;
         $this->telefono=$client->telefono;
+        $this->limite_credito = $client->limite_credito === null ? '' : (int) $client->limite_credito;
 
         $this->confirmingClienteEdit=true;
      }
@@ -182,7 +187,9 @@ class Clientelivewire extends Component
         }
     
         // Actualizar otros campos
+        $this->validate(['limite_credito' => 'nullable|numeric|min:0'], [], ['limite_credito' => 'el límite de crédito']);
         $client->update([
+            'limite_credito' => $this->limite_credito === '' || $this->limite_credito === null ? null : $this->limite_credito,
             'apellido' => $this->apellido,
             'nombre' => $this->nombre,
             'telefono' => $this->telefono,

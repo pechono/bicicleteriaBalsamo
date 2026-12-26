@@ -103,6 +103,11 @@
                     <x-label value="Monto *" />
                     <x-input type="number" step="0.01" min="0.01" class="mt-1 block w-full" wire:model="montoPago" />
                     <x-input-error for="montoPago" class="mt-1" />
+                    <div class="mt-3 flex gap-4 text-sm">
+                        <label class="flex items-center gap-1"><input type="radio" wire:model="medioPago" value="efectivo"> Efectivo</label>
+                        <label class="flex items-center gap-1"><input type="radio" wire:model="medioPago" value="transferencia"> Transferencia</label>
+                    </div>
+                    <x-input-error for="medioPago" class="mt-1" />
                 </div>
                 <div>
                     <x-label value="Observaciones" />

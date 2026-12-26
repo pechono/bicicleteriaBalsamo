@@ -23,13 +23,11 @@ class RetiroController extends Controller
 
         abort_if(!$info, 404);
 
-        // Total del servicio (monto del egreso) para ese ingreso.
-        $monto = DB::table('egreso_bicis as e')
-            ->join('ingreso_bicis as i', 'i.id', '=', 'e.ingreso_bici_id')
-            ->join('nro_egresos as ne', 'ne.id', '=', 'e.nro_egreso')
-            ->where('i.nro_ingreso', $nro)
-            ->value('ne.monto');
+        // Lo mismo que se va a cobrar: trabajo + aumento por permanencia - seña.
+        $detalle = \App\Services\Permanencia::monto($nro);
+        $sena    = $detalle ? min(\App\Services\Sena::disponible((int) $nro), $detalle['total']) : 0;
+        $monto   = $detalle ? $detalle['total'] - $sena : null;
 
-        return view('retiro.monto', ['info' => $info, 'monto' => $monto]);
+        return view('retiro.monto', compact('info', 'monto', 'detalle', 'sena'));
     }
 }

@@ -30,6 +30,20 @@ class TipoVenta extends Model
         };
     }
 
+    /** Medio interno para la parte de una venta del taller que ya se pagó con la seña. No se elige al vender. */
+    public const SENA = 'Seña (cobrada antes)';
+
+    /** Medios que se pueden elegir al cobrar (sin la seña interna). */
+    public static function seleccionables($columnas = ['*'])
+    {
+        return static::where('tipoVenta', '!=', self::SENA)->get($columnas);
+    }
+
+    public static function sena(): self
+    {
+        return static::firstOrCreate(['tipoVenta' => self::SENA]);
+    }
+
     public static function esCuentaCorriente($id): bool
     {
         return $id && static::find($id)?->clave() === 'cuentaCorriente';

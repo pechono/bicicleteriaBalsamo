@@ -260,6 +260,19 @@
                         ${{ number_format($total, 2) }}
                     </div>
                 </div>
+                @if ($aumento > 0)
+                    <div class="-mt-6 mb-10 p-3 rounded-lg border bg-amber-50 text-amber-800 text-sm">
+                        Los trabajos del taller ya incluyen el <b>aumento por permanencia del {{ \App\Services\Permanencia::formato($aumento) }}%</b>.
+                    </div>
+                @endif
+                @php $senaTaller = \App\Services\Sena::disponible((int) $nroI); @endphp
+                @if ($senaTaller > 0)
+                    <div class="-mt-6 mb-6 p-3 rounded-lg border bg-yellow-50 text-yellow-900 text-sm">
+                        El cliente dejó una <b>seña de ${{ number_format($senaTaller, 0, ',', '.') }}</b>: se descuenta sola.
+                        Cobrá <b>${{ number_format(max(0, $total - $senaTaller), 0, ',', '.') }}</b>.
+                        Si la venta es a cuenta corriente, la seña se descuenta de la deuda.
+                    </div>
+                @endif
             </div>
 
             {{-- SECCIÓN BOTONES DE ACCIÓN --}}

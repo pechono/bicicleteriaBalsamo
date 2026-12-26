@@ -22,6 +22,7 @@ use PhpParser\Node\Stmt\If_;
 
 use Livewire\Component;
 use App\Livewire\Traits\PagoDividido;
+use App\Services\Permanencia;
 use App\Services\RegistroVenta;
 
 class TerminarVentaProceso extends Component
@@ -89,6 +90,7 @@ class TerminarVentaProceso extends Component
                 'egreso_bicis.precio_inicial',
                 'egreso_bicis.precio_final',
                 'egreso_bicis.cantidad',
+                'egreso_bicis.descuento',
                 'ingreso_bicis.bici_id'
             )
             ->join('articulos', 'articulos.id', '=', 'egreso_bicis.articulo_id')
@@ -99,12 +101,15 @@ class TerminarVentaProceso extends Component
             ->get();
         
           Car::where('user_id', auth()->user()->id)->delete();
+        $this->aumento = Permanencia::porcentaje($nro_ingreso);
         foreach($procesos as $aCard){
             Car::create([
                 'articulo_id'=>$aCard->id,
                 'operacionCar'=>0, // 0 = viene del taller (ya descontó stock); 100 = agregado ahora
                 'cantidad'=>$aCard->cantidad,
-                'precio'=>$aCard->precio_final, // conserva el precio definido al terminar (incluye mano de obra)
+                // conserva el precio definido al terminar (incluye mano de obra), con el aumento por permanencia
+                'precio'=>Permanencia::precio($aCard->precio_final, $this->aumento),
+                'descuento'=>$aCard->descuento,
                 'user_id'=>auth()->user()->id,
 
             ]);
@@ -114,6 +119,9 @@ class TerminarVentaProceso extends Component
 
 
     }
+    /** % de aumento por permanencia con el que se cargó esta pantalla. */
+    #[\Livewire\Attributes\Locked]
+    public $aumento = 0;
     public $estaEnCarrito;
     public function render()
     {
@@ -144,7 +152,7 @@ class TerminarVentaProceso extends Component
     
         
         $countCar = $inTheCar->count();
-        $tipoVentas=TipoVenta::all();
+        $tipoVentas=TipoVenta::seleccionables();
         $clientes=Cliente::all();
         $this->cancelarBoton();
 
@@ -353,7 +361,9 @@ class TerminarVentaProceso extends Component
         ->select('articulos.id', 'articulos.articulo', 'categorias.categoria', 'articulos.presentacion', 'unidads.unidad',
             'articulos.descuento', 'articulos.unidadVenta', DB::raw('COALESCE(cars.precio, articulos.precioF) as precioF'), 'cars.precio as precioPactado', 'articulos.categoria_id', 'articulos.precioI', 'articulos.caducidad', 'articulos.detalles',
             'articulos.suelto', 'articulos.activo', 'stocks.stock', 'stocks.stockMinimo', 'cars.cantidad', 'cars.operacionCar', 'cars.articulo_id', 'cars.descuento','stocks.codigo_proveedor')
-        ->get();
+        ->get()
+        // Con aumento, en cuenta corriente también se respeta el precio avisado al cliente.
+        ->each(fn ($c) => $c->conservarPrecio = $this->aumento > 0 && (int) $c->operacionCar === 0);
      }
 
      public function ConfirmarVenta()
@@ -368,6 +378,10 @@ class TerminarVentaProceso extends Component
                     throw ValidationException::withMessages(['carrito' => 'Esta bici ya fue entregada.']);
                 }
 
+                if ((float) $ingreso->aumento_porcentaje !== (float) $this->aumento) {
+                    throw ValidationException::withMessages(['carrito' => 'Cambió el aumento por permanencia de esta bici. Volvé a abrir la entrega para cobrar el monto nuevo.']);
+                }
+
                 // Lo usado en el taller ya descontó stock al terminar; acá solo lo agregado ahora (100).
                 $operacion = RegistroVenta::registrar((int) $this->clienteId, (int) $this->tipo_id, $this->renglones(),
                     $this->segundoPago(), '-', fn ($car) => (int) $car->operacionCar === 100);
@@ -377,6 +391,9 @@ class TerminarVentaProceso extends Component
                     ->join('ingreso_bicis', 'ingreso_bicis.id', '=', 'egreso_bicis.ingreso_bici_id')
                     ->where('ingreso_bicis.nro_ingreso', $this->nroI)
                     ->update(['nro_egresos.operacion' => $operacion->id]);
+
+                // La seña cobrada antes cubre parte de esta venta (no vuelve a sumar en la caja).
+                \App\Services\Sena::aplicar((int) $this->nroI, $operacion);
 
                 $ingreso->update(['estado' => 'Entregado']);
 

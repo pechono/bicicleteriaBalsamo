@@ -55,7 +55,7 @@ class Operacionlivewire extends Component
 
         }
 
-        $tipoVentas=TipoVenta::all();
+        $tipoVentas=TipoVenta::seleccionables();
         $clientes=Cliente::all();
         return view('livewire.operacion.operacionlivewire',compact('total','tipoVentas','clientes'));
     }

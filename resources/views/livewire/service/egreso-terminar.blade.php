@@ -11,6 +11,8 @@
                 <strong>Cliente: {{$clientesBici->nombre}} {{$clientesBici->apellido}}</strong>
             </div>
 
+            <livewire:service.presupuesto-ingreso :nro="(int) $nro" :key="'presu-'.$nro" />
+
             <div class="mt-3 w-full rounded-lg border shadow-lg p-4">
 
                                 <table class="table-auto w-full">

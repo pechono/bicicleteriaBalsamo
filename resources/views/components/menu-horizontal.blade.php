@@ -12,6 +12,7 @@
             ['route' => 'service.ingresarBike',        'label' => '🚲 Ingresar Bicicleta'],
             ['route' => 'service.egresoBici',          'label' => '🔧 Registro Servicio'],
             ['route' => 'service.calendarioServicios', 'label' => '📅 Calendario'],
+            ['route' => 'service.historialBici',       'label' => '📋 Historial por bici'],
             ['route' => 'service.cuentaMecanico',      'label' => '💰 Cuenta Mecánico'],
         ]],
         ['id' => 'stock', 'icon' => '📦', 'label' => 'Stock', 'items' => [

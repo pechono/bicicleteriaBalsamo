@@ -49,6 +49,7 @@
                 </div>
             </td>
             <td class="doc-box">
+                @include('livewire.print.partials.comprobante-x')
                 <span class="doc-title">INGRESO DE RODADO</span>
                 <div class="doc-meta">
                     <b>N°:</b> {{ $bicicleta->nro_ingreso }}<br>
